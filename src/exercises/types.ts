@@ -23,28 +23,41 @@ export interface Exercise {
   bpm: number;
   /**
    * What plays before each rep.
-   * chord: root chord, then sing (with the guide if enabled).
-   * pattern: call and response, the piano plays the pattern first.
+   * chord: root chord, then sing along with the guide.
+   * pattern: call and response, the piano plays the pattern first, then you echo it.
    * note: the starting note only.
    */
   cue: 'chord' | 'pattern' | 'note';
   /** Piano plays along while the singer sings. */
   guide: boolean;
   timbre?: 'piano' | 'soft';
-  /** Where the first rep sits inside the comfortable range. */
-  start: 'bottom' | 'low' | 'middle' | 'top';
+  /**
+   * Where the first rep sits inside the allowed range.
+   * approachTop / approachBottom: the last rep lands exactly on the allowed edge.
+   */
+  start: 'bottom' | 'low' | 'middle' | 'top' | 'approachTop' | 'approachBottom';
   direction: 'up' | 'down' | 'updown';
   reps: number;
-  /** "In tune" window in cents. */
-  tolerance: number;
-  /** Generates its own notes (single-note pitch matching). */
-  random?: { count: number; maxJump: number; beats: number };
+  /** Semitones between reps (default 1, 0 = repeat the same key). */
+  step?: number;
+  /** Semitones the pattern may go past the comfortable top (negative keeps it below). Never past full range − 1. */
+  topAllowance?: number;
+  /** Same for the bottom. */
+  bottomAllowance?: number;
+  /** Extra cents of tolerance for noisy sounds (lip trills, straws, hums, staccato, fast runs). */
+  toleranceBonus?: number;
+  /** Generates its own notes: single-note matching or intervals. */
+  random?: { count: number; maxJump: number; beats: number; intervals?: number[] };
+  /** Harder variant unlocked after 3 sessions in a row at 85+. */
+  next?: string;
   sources?: string[];
 }
 
 export interface Range {
   low: number; // MIDI, lowest comfortable
   high: number; // MIDI, highest comfortable
+  fullLow?: number; // absolute extremes
+  fullHigh?: number;
 }
 
 /** One scheduled target the singer should produce. Times in seconds from exercise start. */
@@ -61,13 +74,15 @@ export interface CueEvent {
   t: number;
   dur: number;
   midis: number[];
+  /** Slide from midis[0] to this pitch over the event. */
+  toMidi?: number;
   kind: 'cue' | 'guide';
 }
 
 export interface Timeline {
   targets: Target[];
   sounds: CueEvent[];
-  /** Spans when the singer is expected to sing (for leakage/assessment windows). */
+  /** Spans when the singer is expected to sing. */
   singSpans: { t0: number; t1: number; rep: number; root: number }[];
   repStarts: number[];
   duration: number;
