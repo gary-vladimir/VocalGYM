@@ -72,3 +72,4 @@ The most important thing over all things is to properly research actual voice si
 4. if at any point you have questions on the app functionality you can take great inspiration from the popular app "vocalista"
 5. feel free to access the microphone C01 studio condencer with the UMC202HD behringer device currently connected to this machine.
 6. given the nature of this web app, for testing purposes you are going to need an actual human to sing into the mic and get visual feedback on the web app to see if it's working or not, because of this feel free to ask me (the human) to perform testing tasks and to give feedback, just be very clear and easy to understand.
+7. use the claude design integration to make beautiful UI. .svg animations and animated elements are desired.

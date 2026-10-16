@@ -1,0 +1,14 @@
+name: vocal-gym
+services:
+  app:
+    image: node:22-bookworm
+    container_name: vocal-gym-dev
+    working_dir: /workspace
+    command: sleep infinity
+    volumes:
+      - ..:/workspace
+      - node_modules:/workspace/node_modules
+    ports:
+      - "127.0.0.1:5180:5180"
+volumes:
+  node_modules:

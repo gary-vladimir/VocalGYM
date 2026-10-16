@@ -1,0 +1,11 @@
+{
+  "name": "vocal-gym",
+  "dockerComposeFile": "compose.yml",
+  "service": "app",
+  "workspaceFolder": "/workspace",
+  "forwardPorts": [5180],
+  "postCreateCommand": "npm install",
+  "customizations": {
+    "vscode": { "extensions": ["dbaeumer.vscode-eslint"] }
+  }
+}
