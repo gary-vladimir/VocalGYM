@@ -52,6 +52,7 @@ export function buildTimeline(ex: Exercise, range: Range, opts: { guide?: boolea
   const targets: Target[] = [];
   const sounds: CueEvent[] = [];
   const singSpans: Timeline['singSpans'] = [];
+  const repStarts: number[] = [];
   let t = LEAD_IN;
 
   const patterns: { root: number; steps: Exercise['pattern'] }[] = ex.random
@@ -59,6 +60,7 @@ export function buildTimeline(ex: Exercise, range: Range, opts: { guide?: boolea
     : repRoots(ex, range).map((root) => ({ root, steps: ex.pattern }));
 
   patterns.forEach(({ root, steps }, rep) => {
+    repStarts.push(t);
     // Cue
     if (ex.cue === 'chord') {
       sounds.push({ t, dur: beat * 1.6, midis: [root - 12, root, root + 4, root + 7], kind: 'cue' });
@@ -99,6 +101,7 @@ export function buildTimeline(ex: Exercise, range: Range, opts: { guide?: boolea
     targets,
     sounds,
     singSpans,
+    repStarts,
     duration: t + 0.4,
     roots: patterns.map((p) => p.root),
     minMidi: Math.min(...midis),

@@ -69,6 +69,7 @@ export interface Timeline {
   sounds: CueEvent[];
   /** Spans when the singer is expected to sing (for leakage/assessment windows). */
   singSpans: { t0: number; t1: number; rep: number; root: number }[];
+  repStarts: number[];
   duration: number;
   roots: number[];
   minMidi: number;
