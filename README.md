@@ -25,7 +25,7 @@ docker exec vocal-gym-dev npm run typecheck
 
 - `src/audio/pitch.ts`: McLeod pitch detection (FFT-based NSDF), run every ~5 ms in an AudioWorklet (`pitch-worklet.ts`).
 - `src/audio/tracker.ts`: noise gate, voiced/unvoiced hysteresis, octave-glitch removal.
-- `src/exercises/library.ts`: 33 exercises built from `docs/exercise-research.md`.
+- `src/exercises/library.ts`: 34 exercises built from `docs/exercise-research.md`.
 - `src/exercises/timeline.ts`: transposes a pattern to the singer's range, rep by rep.
 - `src/exercises/score.ts`: per-note scoring (accuracy, time on note, stability, transitions, coverage).
 - `src/exercises/plan.ts`: daily routines, variant unlocks, recommendations.
