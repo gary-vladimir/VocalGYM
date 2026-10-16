@@ -149,7 +149,13 @@ export function forYou(results: ResultLike[], level: 1 | 2 | 3, exclude: string[
     return rs.length ? rs.reduce((a, r) => a + r.score, 0) / rs.length : NaN;
   };
   const lastDay = (id: string) => recent.filter((r) => r.exerciseId === id).map((r) => r.day).sort().pop() ?? '';
-  return EXERCISES.filter((e) => e.difficulty <= level + 1 && !exclude.includes(e.id) && e.category !== 'cooldown' && e.category !== 'warmup')
+  // Skip variants of exercises already in the plan (e.g. the 5-note scale when the 3-note one is planned).
+  const related = new Set(exclude);
+  for (const id of exclude) {
+    for (let e = BY_ID.get(id); e?.next && !related.has(e.next); e = BY_ID.get(e.next)) related.add(e.next);
+  }
+  for (const e of EXERCISES) if (e.next && related.has(e.next)) related.add(e.id);
+  return EXERCISES.filter((e) => e.difficulty <= level + 1 && !related.has(e.id) && e.category !== 'cooldown' && e.category !== 'warmup')
     .map((e) => {
       const a = avg(e.id);
       // Lower = more worth doing.

@@ -28,7 +28,7 @@ export function Keyboard({ from = 36, to = 88, full, comfortable, marks = [], cu
   };
   return (
     <div style={{ overflowX: 'auto' }}>
-      <svg viewBox={`0 0 ${width} ${height + 16}`} style={{ width: '100%', minWidth: '360px', height: 'auto', display: 'block' }} role="img" aria-label={comfortable ? `Range ${midiToName(comfortable[0])} to ${midiToName(comfortable[1])}` : 'Keyboard'}>
+      <svg viewBox={`0 0 ${width} ${height + 16}`} style={{ width: '100%', minWidth: height >= 60 ? '360px' : '0', height: 'auto', display: 'block' }} role="img" aria-label={comfortable ? `Range ${midiToName(comfortable[0])} to ${midiToName(comfortable[1])}` : 'Keyboard'}>
         {whites.map((m) => (
           <rect key={m} x={xOfWhite.get(m)! + 0.5} y="0" width={W - 1} height={height} rx="2.5" fill={fill(m, false)} style={{ transition: 'fill .3s' }} />
         ))}

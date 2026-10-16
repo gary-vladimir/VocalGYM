@@ -37,6 +37,7 @@ export class Lane {
   private h = 0;
   private lo = 48;
   private hi = 60;
+  private fresh = true;
   readonly secondsVisible = 7;
   readonly playheadX = 0.32;
   /** Per-target fraction of frames sung in tune so far (−1 = not reached yet). */
@@ -66,6 +67,7 @@ export class Lane {
   draw(now: number, trace: TracePoint[], current: { midi: number; state: 0 | 1 | 2 } | null, phase: string): void {
     this.resize();
     const { ctx, w, h, tl } = this;
+    if (w < 120 || h < 40) return; // hidden or collapsed
     const pxPerSec = (w - 48) / this.secondsVisible;
     const x0 = 48 + (w - 48) * this.playheadX;
     const xOf = (t: number) => x0 + (t - now) * pxPerSec;
@@ -94,8 +96,10 @@ export class Lane {
       const mid = (lo + hi) / 2;
       const wantLo = mid - span / 2;
       const wantHi = mid + span / 2;
-      this.lo += (wantLo - this.lo) * 0.06;
-      this.hi += (wantHi - this.hi) * 0.06;
+      const k = this.fresh ? 1 : 0.06;
+      this.lo += (wantLo - this.lo) * k;
+      this.hi += (wantHi - this.hi) * k;
+      this.fresh = false;
     }
     const rowH = h / (this.hi - this.lo);
     const yOf = (m: number) => h - (m - this.lo) * rowH;
@@ -270,7 +274,7 @@ export function targetAt(targets: Target[], t: number, hint = 0): number {
 export { targetMidiAt };
 
 function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
-  const rr = Math.min(r, w / 2, h / 2);
+  const rr = Math.max(0, Math.min(r, w / 2, h / 2));
   ctx.beginPath();
   ctx.moveTo(x + rr, y);
   ctx.arcTo(x + w, y, x + w, y + h, rr);

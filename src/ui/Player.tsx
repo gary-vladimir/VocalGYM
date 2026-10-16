@@ -79,6 +79,16 @@ export function Player({ exercise, range, position, nextHref, backHref }: Props)
     return () => engine.synth?.stopAll();
   }, []);
 
+  // Before starting, show the first notes so the singer knows what is coming.
+  useEffect(() => {
+    if ((phase !== 'intro' && phase !== 'count') || !canvasRef.current || !tl.targets.length) return;
+    const preview = new Lane(canvasRef.current, tl);
+    const draw = () => preview.draw(tl.targets[0].t0 - 1, [], null, '');
+    draw();
+    window.addEventListener('resize', draw);
+    return () => window.removeEventListener('resize', draw);
+  }, [phase, tl]);
+
   // Space toggles pause while the player is open.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -93,6 +103,8 @@ export function Player({ exercise, range, position, nextHref, backHref }: Props)
   });
 
   const begin = () => {
+    // Browsers keep audio suspended until a click; Start is that click.
+    engine.resume();
     setResult(null);
     setNotice('');
     setPhase('count');
@@ -188,8 +200,14 @@ export function Player({ exercise, range, position, nextHref, backHref }: Props)
       const reps = tl.targets.filter((x) => x.rep === rep);
       const top = reps.reduce((a, b) => (b.midi > a.midi ? b : a), reps[0]);
       if (!top || top.midi <= range.low + 4) return;
-      const cents = r.obs.filter((o) => o.t >= top.t0 + 0.1 && o.t < top.t1 && !Number.isNaN(o.midi)).map((o) => fold(100 * (o.midi - targetMidiAt(top, o.t))));
-      const window = r.obs.filter((o) => o.t >= top.t0 + 0.1 && o.t < top.t1).length || 1;
+      const inSpan = (o: Observation, a: number, b: number) => o.t >= a && o.t < b;
+      const cents = r.obs.filter((o) => inSpan(o, top.t0 + 0.1, top.t1) && !Number.isNaN(o.midi)).map((o) => fold(100 * (o.midi - targetMidiAt(top, o.t))));
+      const window = r.obs.filter((o) => inSpan(o, top.t0 + 0.1, top.t1)).length || 1;
+      // Only judge the top if the singer actually sang the rest of the rep (silence is not strain).
+      const span = tl.singSpans[rep];
+      const others = r.obs.filter((o) => inSpan(o, span.t0, span.t1) && !inSpan(o, top.t0, top.t1));
+      const singing = others.length > 0 && others.filter((o) => !Number.isNaN(o.midi)).length / others.length >= 0.5;
+      if (!singing) return;
       const bad = cents.length / window < 0.3 || Math.abs(median(cents)) > 100;
       r.failedTops = bad ? r.failedTops + 1 : 0;
       if (r.failedTops >= 2 && rep < tl.roots.length - 1) {

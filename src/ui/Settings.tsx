@@ -79,6 +79,13 @@ export function Settings() {
             ))}
           </select>
         </div>
+        {engine.suspended && (
+          <div>
+            <button class="btn small" onClick={() => engine.resume()}>
+              Activate microphone
+            </button>
+          </div>
+        )}
         <div class="stack" style={{ gap: '6px' }}>
           <span class="dim" style={{ fontSize: '13px' }}>
             Sing or speak to test. Level should reach the middle when you sing; it turns orange if it is too loud (lower the gain on your interface).

@@ -37,7 +37,7 @@ export class VoiceTracker {
 
   get gate(): number {
     const minGate = 0.012 * Math.pow(10, -1.5 * this.sensitivity); // 0.012 .. ~0.0004
-    return Math.max(minGate, this.noiseFloor * 3);
+    return Math.max(minGate, this.noiseFloor * 2.5);
   }
 
   push(f: RawFrame): PitchSample {
@@ -47,7 +47,8 @@ export class VoiceTracker {
 
     if (!candidate && f.clarity < 0.6) {
       // Learn the room: slowly follow the level of non-voice frames.
-      const rate = f.rms > this.noiseFloor ? 0.01 : 0.05;
+      // Rise slowly (piano tails and chords are not room noise), fall quickly.
+      const rate = f.rms > this.noiseFloor ? 0.003 : 0.05;
       this.noiseFloor += (f.rms - this.noiseFloor) * rate;
       this.noiseFloor = Math.min(Math.max(this.noiseFloor, 0.0002), 0.05);
     }

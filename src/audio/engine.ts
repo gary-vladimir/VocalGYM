@@ -41,13 +41,25 @@ class AudioEngine {
     return (ctx.outputLatency || 0) + (ctx.baseLatency || 0);
   }
 
-  async start(opts: { deviceId?: string; echoCancellation?: boolean } = {}): Promise<void> {
+  /** Calls are queued so two screens starting the mic at once never race. */
+  start(opts: { deviceId?: string; echoCancellation?: boolean } = {}): Promise<void> {
+    const run = this.queue.then(() => this.doStart(opts));
+    this.queue = run.catch(() => undefined);
+    return run;
+  }
+
+  private queue: Promise<void> = Promise.resolve();
+  private moduleReady: Promise<void> | null = null;
+
+  private async doStart(opts: { deviceId?: string; echoCancellation?: boolean }): Promise<void> {
     if (!this.ctx) {
       this.ctx = new AudioContext({ latencyHint: 'interactive' });
-      await this.ctx.audioWorklet.addModule(workletUrl);
       this.synth = new Synth(this.ctx);
+      this.moduleReady = this.ctx.audioWorklet.addModule(workletUrl);
     }
-    if (this.ctx.state !== 'running') await this.ctx.resume();
+    await this.moduleReady;
+    // Resuming only works after a click; don't wait for it here (resume() is called on the first click).
+    if (this.ctx.state !== 'running') void this.ctx.resume();
     if (this.stream && (!opts.deviceId || opts.deviceId === this.currentDeviceId())) return;
     this.stopMic();
 
@@ -65,6 +77,15 @@ class AudioEngine {
     const settings = track.getSettings() as MediaTrackSettings & { latency?: number };
     this.inputLatency = typeof settings.latency === 'number' ? settings.latency : 0.01;
 
+    // No input chosen yet: prefer a real audio interface over the laptop's built-in mic.
+    if (!opts.deviceId) {
+      const better = (await this.listMics()).find((m) => isInterface(m.label));
+      if (better && better.deviceId !== this.currentDeviceId() && !isInterface(this.deviceLabel)) {
+        this.stopMic();
+        return this.doStart({ ...opts, deviceId: better.deviceId });
+      }
+    }
+
     this.source = this.ctx.createMediaStreamSource(this.stream);
     this.node = new AudioWorkletNode(this.ctx, 'pitch-processor', { numberOfInputs: 1, numberOfOutputs: 1, channelCountMode: 'max' });
     const mute = this.ctx.createGain();
@@ -76,6 +97,15 @@ class AudioEngine {
       this.last = s;
       for (const l of this.listeners) l(s);
     };
+  }
+
+  /** Call from a click handler: browsers only let audio run after a user gesture. */
+  resume(): void {
+    if (this.ctx && this.ctx.state !== 'running') void this.ctx.resume();
+  }
+
+  get suspended(): boolean {
+    return !!this.ctx && this.ctx.state !== 'running';
   }
 
   currentDeviceId(): string | undefined {
@@ -100,6 +130,12 @@ class AudioEngine {
     this.source = null;
     this.stream = null;
   }
+}
+
+/** External interfaces/USB mics, not built-in, phone or virtual devices. */
+function isInterface(label: string): boolean {
+  if (/built-in|macbook|iphone|continuity|blackhole|loopback|zoom|teams|virtual|^default/i.test(label)) return false;
+  return /usb|umc|behringer|focusrite|scarlett|interface|audient|motu|presonus|steinberg|rode|shure|yeti|condenser/i.test(label);
 }
 
 export const engine = new AudioEngine();
