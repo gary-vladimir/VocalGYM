@@ -32,6 +32,15 @@ export interface ResultRecord {
   meanCents: number;
   lowest: number; // lowest / highest target note reached
   highest: number;
+  strained?: boolean;
+  /** Range-edge exercises: did the note past the comfortable edge hold ≥ 0.7 s in tune? */
+  edgePass?: boolean;
+}
+
+export interface DayPlan {
+  day: string;
+  kind: string;
+  items: { id: string; reps?: number }[];
 }
 
 export interface Data {
@@ -42,6 +51,9 @@ export interface Data {
   settings: Settings;
   results: ResultRecord[];
   rangeHistory: { day: string; low: number; high: number }[];
+  plan?: DayPlan;
+  headphonesTipSeen?: boolean;
+  lastRangeBump?: string;
 }
 
 const KEY = 'vocal-gym';
@@ -50,7 +62,7 @@ const defaults: Data = {
   v: 1,
   level: 1,
   goal: 'balanced',
-  settings: { guide: true, guideVolume: 0.6, strictness: 'normal', speakers: false, sensitivity: 0.5, a4: 440 },
+  settings: { guide: true, guideVolume: 0.6, strictness: 'easy', speakers: false, sensitivity: 0.5, a4: 440 },
   results: [],
   rangeHistory: [],
 };
@@ -95,8 +107,10 @@ export function useData(): Data {
   return data;
 }
 
-export function toleranceCents(s: Settings): number {
-  return s.strictness === 'easy' ? 50 : s.strictness === 'strict' ? 15 : 25;
+/** Research tiers: beginner 20/50, intermediate 15/35, advanced 10/25 cents (perfect/good). */
+export function toleranceFor(s: Settings, bonus = 0): { perfect: number; good: number } {
+  const t = s.strictness === 'easy' ? { perfect: 20, good: 50 } : s.strictness === 'strict' ? { perfect: 10, good: 25 } : { perfect: 15, good: 35 };
+  return { perfect: t.perfect + bonus, good: t.good + bonus };
 }
 
 export function today(d = new Date()): string {
@@ -116,4 +130,33 @@ export function streak(results: ResultRecord[], now = new Date()): number {
     d.setDate(d.getDate() - 1);
   }
   return count;
+}
+
+/**
+ * Raise the comfortable top (or lower the bottom) by one semitone when the edge touch passed in
+ * 3 of the last 5 sessions, at most once a week and never past full range − 1.
+ */
+export function progressRange(d: Data): 'high' | 'low' | null {
+  const r = d.range;
+  if (!r) return null;
+  const weekAgo = today(new Date(Date.now() - 7 * 864e5));
+  if (d.lastRangeBump && d.lastRangeBump > weekAgo) return null;
+  const passes = (id: string) =>
+    d.results
+      .filter((x) => x.exerciseId === id && x.edgePass !== undefined)
+      .slice(-5)
+      .filter((x) => x.edgePass && !x.strained).length >= 3;
+  let moved: 'high' | 'low' | null = null;
+  if (passes('range-edge-high') && r.high + 1 <= r.fullHigh - 1) {
+    r.high += 1;
+    moved = 'high';
+  } else if (passes('range-edge-low') && r.low - 1 >= r.fullLow + 1) {
+    r.low -= 1;
+    moved = 'low';
+  }
+  if (moved) {
+    d.lastRangeBump = today();
+    d.rangeHistory.push({ day: today(), low: r.low, high: r.high });
+  }
+  return moved;
 }

@@ -3,6 +3,7 @@ import { buildTimeline, repRoots } from './timeline';
 import { assess, type Observation } from './score';
 import type { Exercise } from './types';
 
+const TOL = { perfect: 10, good: 25 };
 const fiveTone: Exercise = {
   id: 't',
   name: 'Five tone',
@@ -18,7 +19,6 @@ const fiveTone: Exercise = {
   start: 'low',
   direction: 'up',
   reps: 6,
-  tolerance: 25,
 };
 
 describe('repRoots', () => {
@@ -66,19 +66,19 @@ describe('buildTimeline + assess', () => {
   });
 
   it('scores a perfect performance near 100', () => {
-    const a = assess(tl.targets, sing(0), 25);
+    const a = assess(tl.targets, sing(0), TOL);
     expect(a.score).toBeGreaterThanOrEqual(95);
   });
 
   it('penalises singing 40 cents flat and says so', () => {
-    const a = assess(tl.targets, sing(-40), 25);
+    const a = assess(tl.targets, sing(-40), TOL);
     expect(a.score).toBeLessThan(70);
     expect(a.meanCents).toBeCloseTo(-40, 0);
     expect(a.tip).toMatch(/flat/);
   });
 
   it('penalises silence', () => {
-    const a = assess(tl.targets, sing(0, 0), 25);
+    const a = assess(tl.targets, sing(0, 0), TOL);
     expect(a.score).toBeLessThan(10);
     expect(a.tip).toMatch(/heard/);
   });

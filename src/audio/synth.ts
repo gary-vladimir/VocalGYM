@@ -60,6 +60,34 @@ export class Synth {
     });
   }
 
+  /** A soft sliding tone for sirens and slides. */
+  glide(fromMidi: number, toMidi: number, when: number, dur: number, opts: { a4?: number; gain?: number } = {}): void {
+    const ctx = this.ctx;
+    const start = Math.max(when, ctx.currentTime);
+    const end = start + dur;
+    const f0 = midiToFreq(fromMidi, opts.a4 ?? 440);
+    const f1 = midiToFreq(toMidi, opts.a4 ?? 440);
+    const gain = 0.2 * (opts.gain ?? 1);
+    const env = ctx.createGain();
+    env.connect(this.out);
+    env.gain.setValueAtTime(gain, start);
+    env.gain.setValueAtTime(gain, end - 0.02);
+    env.gain.linearRampToValueAtTime(0, end + 0.04);
+    for (const [type, mult, amp] of [['sine', 1, 1], ['triangle', 1, 0.25], ['sine', 2, 0.08]] as const) {
+      const o = ctx.createOscillator();
+      o.type = type;
+      o.frequency.setValueAtTime(f0 * mult, start);
+      o.frequency.exponentialRampToValueAtTime(f1 * mult, end);
+      const g = ctx.createGain();
+      g.gain.value = amp;
+      o.connect(g).connect(env);
+      o.start(start);
+      o.stop(end + 0.1);
+      this.voices.add(o);
+      o.onended = () => this.voices.delete(o);
+    }
+  }
+
   chord(midis: number[], when: number, dur: number, opts: { timbre?: Timbre; a4?: number } = {}): void {
     midis.forEach((m) => this.note(m, when, dur, { ...opts, gain: 0.55 }));
   }

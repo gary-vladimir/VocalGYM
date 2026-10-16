@@ -1,6 +1,7 @@
 import { midiToName } from '../audio/music';
 import type { Assessment } from '../exercises/score';
 import type { Exercise } from '../exercises/types';
+import type { VocalRange } from '../store';
 import { Bar } from './bits';
 
 interface Props {
@@ -10,9 +11,24 @@ interface Props {
   onAgain: () => void;
   nextHref?: string;
   backHref: string;
+  notice?: string;
+  rangeMoved?: 'high' | 'low' | null;
+  range?: VocalRange;
 }
 
-export function Summary({ exercise, result: a, tolerance, onAgain, nextHref, backHref }: Props) {
+function Stars({ n }: { n: number }) {
+  return (
+    <div class="hstack" style={{ gap: '6px' }} role="img" aria-label={`${n} of 3 stars`}>
+      {[0, 1, 2].map((i) => (
+        <svg key={i} width="26" height="26" viewBox="0 0 24 24" aria-hidden="true" style={{ animation: `pop .5s ${0.6 + i * 0.18}s both` }}>
+          <path d="M12 2.8l2.8 5.8 6.3.9-4.6 4.4 1.1 6.3L12 17.2l-5.6 3 1.1-6.3L2.9 9.5l6.3-.9z" fill={i < n ? '#FFD36B' : '#222632'} stroke={i < n ? '#FFD36B' : '#2C3140'} stroke-linejoin="round" />
+        </svg>
+      ))}
+    </div>
+  );
+}
+
+export function Summary({ exercise, result: a, tolerance, onAgain, nextHref, backHref, notice, rangeMoved, range }: Props) {
   const circ = 2 * Math.PI * 80;
   const metrics = [
     { label: 'Pitch accuracy', value: `${pct(a.accuracy)}%`, k: a.accuracy, color: 'var(--good)' },
@@ -52,9 +68,18 @@ export function Summary({ exercise, result: a, tolerance, onAgain, nextHref, bac
         <div class="stack" style={{ flex: '1 1 320px', minWidth: 0, gap: '10px' }}>
           <span class="eyebrow">Exercise complete</span>
           <h1 style={{ fontSize: '38px' }}>{exercise.name}</h1>
+          <Stars n={a.stars} />
           <p class="sub">{a.tip}</p>
         </div>
       </div>
+
+      {notice && <div class="notice">{notice}</div>}
+      {rangeMoved && range && (
+        <div class="notice">
+          Your comfortable range grew: the {rangeMoved === 'high' ? 'top' : 'bottom'} is now <b>{midiToName(rangeMoved === 'high' ? range.high : range.low)}</b>. Exercises will follow
+          gently.
+        </div>
+      )}
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '12px' }}>
         {metrics.map((m) => (
