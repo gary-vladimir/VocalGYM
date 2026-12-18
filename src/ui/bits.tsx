@@ -13,7 +13,7 @@ export const CATEGORY_COLOR: Record<Category, string> = {
   range: '#e59cf0',
   sustain: '#b9a8ff',
   songs: '#ffd9c2',
-  cooldown: '#9fb0a8',
+  cooldown: '#9aa4c4',
 };
 
 export const CATEGORY_LABEL: Record<Category, string> = {
@@ -35,10 +35,10 @@ export const CATEGORY_ORDER: Category[] = ['warmup', 'pitch', 'scales', 'interva
 export function Logo({ size = 34 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
-      <rect width="64" height="64" rx="16" fill="#12261f" />
-      <rect x="10" y="38" width="16" height="9" rx="4.5" fill="#2f5446" />
+      <rect width="64" height="64" rx="16" fill="#111836" />
+      <rect x="10" y="38" width="16" height="9" rx="4.5" fill="#333f76" />
       <rect class="logo-lit" x="24" y="27.5" width="20" height="9" rx="4.5" fill="#ffcb52" />
-      <rect x="42" y="17" width="12" height="9" rx="4.5" fill="#2f5446" />
+      <rect x="42" y="17" width="12" height="9" rx="4.5" fill="#333f76" />
     </svg>
   );
 }
@@ -311,7 +311,7 @@ export function LiveBars({ bars = 36 }: { bars?: number }) {
       const bw = Math.max(2, Math.min(8, step * 0.55));
       for (let i = 0; i < bars; i++) {
         const bh = Math.max(bw, hist[i] * h);
-        ctx.fillStyle = voiced[i] ? '#ffcb52' : '#2f5446';
+        ctx.fillStyle = voiced[i] ? '#ffcb52' : '#333f76';
         ctx.beginPath();
         ctx.roundRect(i * step + (step - bw) / 2, (h - bh) / 2, bw, bh, bw / 2);
         ctx.fill();

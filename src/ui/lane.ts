@@ -27,28 +27,28 @@ export interface LaneOptions {
 }
 
 const C = {
-  bg: '#0a1714',
-  rowA: '#0e201b',
-  rowB: '#0a1916',
-  octave: 'rgba(244,238,221,0.07)',
-  gutter: '#0c1b17',
-  gutterLine: '#1b332b',
-  label: '#5f766a',
-  labelC: '#8fa398',
-  text: '#f4eedd',
-  muted: '#a5b6a9',
-  bar: '#173128',
-  barLine: '#34594b',
-  barDim: '#11251f',
-  barDimLine: '#244237',
+  bg: '#060a1a',
+  rowA: '#0c1330',
+  rowB: '#080d24',
+  octave: 'rgba(238,241,251,0.07)',
+  gutter: '#080d22',
+  gutterLine: '#1b244c',
+  label: '#5a6388',
+  labelC: '#8c96bb',
+  text: '#eef1fb',
+  muted: '#a3acc9',
+  bar: '#18214b',
+  barLine: '#3d4a8a',
+  barDim: '#0f163a',
+  barDimLine: '#283163',
   litFill: '#3a3215',
   gold: '#ffcb52',
   goldGlow: 'rgba(255,203,82,0.2)',
   thread: '#fff1c4',
-  cool: '#9ab6ff',
-  listen: 'rgba(244,238,221,0.035)',
-  ghost: 'rgba(244,238,221,0.34)',
-  playhead: 'rgba(244,238,221,0.3)',
+  cool: '#8fd0ff',
+  listen: 'rgba(238,241,251,0.035)',
+  ghost: 'rgba(238,241,251,0.34)',
+  playhead: 'rgba(238,241,251,0.3)',
 };
 
 const FONT = '"Instrument Sans Variable", system-ui, sans-serif';
@@ -258,7 +258,7 @@ export class Lane {
         ctx.fillRect(xa, 0, xb - xa, h);
         if (!fit && xb - xa > 64) {
           ctx.font = `600 12px ${FONT}`;
-          ctx.fillStyle = 'rgba(244,238,221,0.42)';
+          ctx.fillStyle = 'rgba(238,241,251,0.42)';
           ctx.fillText('Listen', Math.max(xa, xOf(a)) + 10, h - 14);
         }
       }
@@ -430,8 +430,8 @@ export class Lane {
     // History dissolves into the note column instead of being cut off.
     if (!fit && gut) {
       const fade = ctx.createLinearGradient(gut, 0, gut + 36, 0);
-      fade.addColorStop(0, 'rgba(10,23,20,0.95)');
-      fade.addColorStop(1, 'rgba(10,23,20,0)');
+      fade.addColorStop(0, 'rgba(6,10,26,0.95)');
+      fade.addColorStop(1, 'rgba(6,10,26,0)');
       ctx.fillStyle = fade;
       ctx.fillRect(gut, 0, 36, h);
     }
@@ -465,8 +465,8 @@ export class Lane {
         const out = yRaw !== y;
         const pulse = v.lit ? 20 + 3 * Math.sin(t / 140) : 15;
         const g = ctx.createRadialGradient(x0, y, 0, x0, y, pulse);
-        g.addColorStop(0, v.lit ? 'rgba(255,203,82,0.6)' : 'rgba(154,182,255,0.4)');
-        g.addColorStop(1, v.lit ? 'rgba(255,203,82,0)' : 'rgba(154,182,255,0)');
+        g.addColorStop(0, v.lit ? 'rgba(255,203,82,0.6)' : 'rgba(143,208,255,0.4)');
+        g.addColorStop(1, v.lit ? 'rgba(255,203,82,0)' : 'rgba(143,208,255,0)');
         ctx.fillStyle = g;
         ctx.beginPath();
         ctx.arc(x0, y, pulse, 0, Math.PI * 2);
@@ -489,7 +489,7 @@ export class Lane {
           }
         }
       } else if (f.aim !== undefined && f.aim !== null) {
-        ctx.strokeStyle = 'rgba(244,238,221,0.55)';
+        ctx.strokeStyle = 'rgba(238,241,251,0.55)';
         ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.arc(x0, yOf(f.aim), 7.5, 0, Math.PI * 2);

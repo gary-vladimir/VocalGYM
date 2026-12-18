@@ -23,10 +23,10 @@ export function Keyboard({ from = 36, to = 84, full, comfortable, marks = [], cu
   const xOfWhite = new Map(whites.map((m, i) => [m, i * W]));
   const inR = (m: number, r?: [number, number]) => !!r && m >= r[0] && m <= r[1];
   const fill = (m: number, black: boolean) => {
-    if (m === current) return '#f4eedd';
+    if (m === current) return '#eef1fb';
     if (marks.includes(m) || inR(m, comfortable)) return black ? '#a8842a' : '#ffcb52';
     if (inR(m, full)) return black ? '#3d3615' : '#6b5f2c';
-    return black ? '#0a1714' : '#2b4c40';
+    return black ? '#060a1a' : '#2c3769';
   };
   const cs = whites.filter((m) => m % 12 === 0);
   return (
@@ -38,7 +38,7 @@ export function Keyboard({ from = 36, to = 84, full, comfortable, marks = [], cu
         {Array.from({ length: to - from + 1 }, (_, i) => from + i)
           .filter((m) => isBlackKey(m) && xOfWhite.has(m - 1))
           .map((m) => (
-            <rect key={m} x={xOfWhite.get(m - 1)! + W * 0.68} y="0" width={W * 0.64} height={height * 0.6} rx="1.5" fill={fill(m, true)} stroke="#12261f" stroke-width="1.2" vector-effect="non-scaling-stroke" style={{ transition: 'fill .3s' }} />
+            <rect key={m} x={xOfWhite.get(m - 1)! + W * 0.68} y="0" width={W * 0.64} height={height * 0.6} rx="1.5" fill={fill(m, true)} stroke="#111836" stroke-width="1.2" vector-effect="non-scaling-stroke" style={{ transition: 'fill .3s' }} />
           ))}
       </svg>
       <div style={{ position: 'relative', height: '18px', marginTop: '4px' }} aria-hidden="true">
