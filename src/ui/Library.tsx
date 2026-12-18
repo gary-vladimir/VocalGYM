@@ -3,61 +3,66 @@ import { EXERCISES } from '../exercises/library';
 import { estimateSeconds, mastered } from '../exercises/plan';
 import type { Category } from '../exercises/types';
 import { useData } from '../store';
-import { CATEGORY_COLOR, CATEGORY_LABEL, formatDuration } from './bits';
-
-const ORDER: Category[] = ['warmup', 'pitch', 'scales', 'intervals', 'arpeggios', 'agility', 'range', 'sustain', 'cooldown'];
+import { CATEGORY_COLOR, CATEGORY_LABEL, CATEGORY_ORDER, formatDuration } from './bits';
 
 export function Library() {
   const data = useData();
   const [cat, setCat] = useState<Category | 'all'>('all');
-  const list = EXERCISES.filter((e) => cat === 'all' || e.category === cat).sort((a, b) => ORDER.indexOf(a.category) - ORDER.indexOf(b.category) || a.difficulty - b.difficulty);
-  const best = (id: string) => Math.max(-1, ...data.results.filter((r) => r.exerciseId === id).map((r) => r.score));
+  const list = EXERCISES.filter((e) => cat === 'all' || e.category === cat).sort((a, b) => CATEGORY_ORDER.indexOf(a.category) - CATEGORY_ORDER.indexOf(b.category) || a.difficulty - b.difficulty);
+  const best = new Map<string, number>();
+  for (const r of data.results) best.set(r.exerciseId, Math.max(best.get(r.exerciseId) ?? -1, r.score));
+  const span = data.range ? data.range.high - data.range.low : Infinity;
 
   return (
-    <div class="stack fade-in" style={{ gap: '24px' }}>
-      <div class="stack">
-        <span class="eyebrow">{EXERCISES.length} exercises</span>
+    <div class="page fade-in">
+      <div class="page-head">
         <h1>Exercises</h1>
-        <p class="sub">Every exercise is transposed to your range. Pick one to practise on its own.</p>
+        <p class="sub">
+          {EXERCISES.length} exercises and melodies, each moved into your range. Pick one to practise on its own, or watch its demo first.
+        </p>
       </div>
-      <div class="filters" role="group" aria-label="Filter by category">
-        <button class={cat === 'all' ? 'on' : ''} onClick={() => setCat('all')}>
+      <div class="filters scroll-m" role="group" aria-label="Filter by kind">
+        <button class={cat === 'all' ? 'on' : ''} aria-pressed={cat === 'all'} onClick={() => setCat('all')}>
           All
         </button>
-        {ORDER.map((c) => (
-          <button key={c} class={cat === c ? 'on' : ''} onClick={() => setCat(c)}>
-            <span class="dot" style={{ background: CATEGORY_COLOR[c], width: '8px', height: '8px', display: 'inline-block', marginRight: '6px' }} />
+        {CATEGORY_ORDER.map((c) => (
+          <button key={c} class={cat === c ? 'on' : ''} aria-pressed={cat === c} onClick={() => setCat(c)}>
+            <span class="dot" style={{ background: CATEGORY_COLOR[c] }} />
             {CATEGORY_LABEL[c]}
           </button>
         ))}
       </div>
       <div class="grid">
         {list.map((e) => {
-          const b = best(e.id);
+          const b = best.get(e.id) ?? -1;
+          const offsets = e.pattern.filter((s) => !s.rest).map((s) => s.o);
+          const wide = Math.max(...offsets) - Math.min(...offsets) > span;
           return (
-            <a key={e.id} href={`#/play/${e.id}`} class="card ex-card" style={{ textDecoration: 'none', color: 'var(--text)' }}>
-              <div class="hstack" style={{ justifyContent: 'space-between' }}>
-                <span class="hstack" style={{ gap: '8px', fontSize: '13px', color: 'var(--dim)' }}>
+            <a key={e.id} href={`#/play/${e.id}`} class="card ex-card">
+              <div class="hstack between">
+                <span class="hstack small dim" style={{ gap: '8px' }}>
                   <span class="dot" style={{ background: CATEGORY_COLOR[e.category] }} />
                   {CATEGORY_LABEL[e.category]}
                 </span>
-                <span title={`Difficulty ${e.difficulty} of 3`} aria-label={`Difficulty ${e.difficulty} of 3`} class="hstack" style={{ gap: '3px' }}>
+                <span class="diff" title={`Difficulty ${e.difficulty} of 3`} aria-label={`Difficulty ${e.difficulty} of 3`}>
                   {[1, 2, 3].map((n) => (
-                    <span key={n} style={{ width: '6px', height: '14px', borderRadius: '3px', background: n <= e.difficulty ? 'var(--muted)' : 'var(--line-2)' }} />
+                    <i key={n} class={n <= e.difficulty ? 'on' : ''} />
                   ))}
                 </span>
               </div>
-              <span style={{ fontSize: '17px', fontWeight: 600 }}>{e.name}</span>
-              <span class="dim" style={{ fontSize: '14px', lineHeight: 1.5, flex: 1 }}>
+              <span class="name">{e.name}</span>
+              <span class="purpose">
                 {e.purpose}
+                {e.credit ? ` ${e.credit}.` : ''}
+                {wide ? ' Wider than your comfortable range, so it will reach a little past it.' : ''}
               </span>
-              <div class="hstack" style={{ justifyContent: 'space-between', fontSize: '13px' }}>
-                <span class="chip" style={{ padding: '4px 10px', fontSize: '12px' }}>
+              <div class="foot">
+                <span class="chip" style={{ padding: '3px 10px', fontSize: '12.5px' }}>
                   {e.syllable}
                 </span>
-                <span class="mono dim">
-                  {b >= 0 ? `best ${b}` : 'new'}
-                  {mastered(e.id, data.results) ? ' · mastered' : ''} · {formatDuration(estimateSeconds(e))}
+                <span>
+                  {mastered(e.id, data.results) ? 'mastered · ' : ''}
+                  {b >= 0 ? `best ${b}` : 'not tried yet'} · {formatDuration(estimateSeconds(e))}
                 </span>
               </div>
             </a>

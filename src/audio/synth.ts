@@ -101,6 +101,33 @@ export class Synth {
     this.osc('square', accent ? 1760 : 1320, 0.3, when, when + 0.06, g);
   }
 
+  /** A soft tone that sounds until the returned function is called: the reference note for free singing. */
+  drone(midi: number, a4 = 440): () => void {
+    const ctx = this.ctx;
+    const f0 = midiToFreq(midi, a4);
+    const env = ctx.createGain();
+    env.connect(this.out);
+    const now = ctx.currentTime;
+    env.gain.setValueAtTime(0, now);
+    env.gain.linearRampToValueAtTime(0.16, now + 0.25);
+    const oscs = ([['sine', 1, 1], ['triangle', 1, 0.22], ['sine', 2, 0.07]] as const).map(([type, mult, amp]) => {
+      const o = ctx.createOscillator();
+      o.type = type;
+      o.frequency.value = f0 * mult;
+      const g = ctx.createGain();
+      g.gain.value = amp;
+      o.connect(g).connect(env);
+      o.start(now);
+      return o;
+    });
+    return () => {
+      const t = ctx.currentTime;
+      env.gain.cancelScheduledValues(t);
+      env.gain.setTargetAtTime(0, t, 0.06);
+      oscs.forEach((o) => o.stop(t + 0.4));
+    };
+  }
+
   stopAll(): void {
     const now = this.ctx.currentTime;
     for (const v of this.voices) {

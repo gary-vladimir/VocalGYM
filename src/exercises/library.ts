@@ -24,6 +24,36 @@ const NINE = [0, 2, 4, 5, 7, 9, 11, 12, 14, 12, 11, 9, 7, 5, 4, 2, 0];
 const OCT_HALF = [0, 4, 7, 12, 16, 19, 17, 14, 11, 7, 5, 2, 0];
 const OCT_HALF_BEATS = [0.5, 0.5, 0.5, 0.5, 0.5, 1, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 2];
 
+const TW_A = [0, 0, 7, 7, 9, 9, 7];
+const TW_B = [5, 5, 4, 4, 2, 2, 0];
+const TW_C = [7, 7, 5, 5, 4, 4, 2];
+const JB = [4, 4, 4, 4, 4, 4, 4, 7, 0, 2, 4, 5, 5, 5, 5, 5, 4, 4, 4, 4];
+const JB_BEATS = [1, 1, 2, 1, 1, 2, 1, 1, 1.5, 0.5, 4, 1, 1, 1.5, 0.5, 1, 1, 1, 0.5, 0.5];
+const T1 = 1 / 3;
+const T2 = 2 / 3;
+
+/** A tune sung on one syllable: offsets from the home note, with the piano playing along. */
+function melody(m: { id: string; name: string; difficulty: 1 | 2 | 3; credit: string; purpose: string; bpm: number; notes: number[]; beats: number[] }): Exercise {
+  return {
+    id: m.id,
+    name: m.name,
+    category: 'songs',
+    difficulty: m.difficulty,
+    credit: m.credit,
+    purpose: m.purpose,
+    syllable: 'la',
+    instructions: 'Sing the tune on “la”, one syllable for each note. The piano sets the key, then plays along with you. Keep it connected, like one long line, and breathe where the phrases end.',
+    pattern: seq(m.notes, m.beats),
+    bpm: m.bpm,
+    cue: 'chord',
+    guide: true,
+    start: 'middle',
+    direction: 'up',
+    reps: 2,
+    step: 2,
+  };
+}
+
 export const EXERCISES: Exercise[] = [
   // ── Warm-up: semi-occluded sounds and glides first ──────────────────────────
   {
@@ -254,7 +284,7 @@ export const EXERCISES: Exercise[] = [
     difficulty: 1,
     purpose: 'The core accuracy trainer: hear a note, sing it back, and watch your line settle into the target.',
     syllable: 'ah',
-    instructions: 'Listen to the note, then sing it back on “ah” and hold it. Watch your line slide into the green band and stay there.',
+    instructions: 'Listen to the note, then sing it back on “ah” and hold it. Watch your line settle onto the note and keep it lit.',
     pattern: [hold(0, 2.5)],
     bpm: 60,
     cue: 'note',
@@ -264,6 +294,25 @@ export const EXERCISES: Exercise[] = [
     reps: 10,
     random: { count: 10, maxJump: 7, beats: 2.5 },
     sources: [BLANCO, 'https://www.frontiersin.org/articles/10.3389/fpsyg.2013.00714/full'],
+  },
+
+  {
+    id: 'weak-notes',
+    name: 'Your dimmest notes',
+    category: 'pitch',
+    difficulty: 1,
+    purpose: 'Built from your voice map: the notes you land least reliably, one at a time, until they light as easily as the rest.',
+    syllable: 'ah',
+    instructions: 'You hear one note at a time: the ones your voice map shows as dimmest. Listen, then sing it and hold it steady. If you miss, do not slide around hunting for it. Stop, hear the note in your head, and come back in.',
+    pattern: [hold(0, 3)],
+    bpm: 60,
+    cue: 'note',
+    guide: false,
+    start: 'middle',
+    direction: 'up',
+    reps: 8,
+    random: { count: 8, maxJump: 7, beats: 3 },
+    sources: [BLANCO],
   },
 
   // ── Scales ─────────────────────────────────────────────────────────────────
@@ -684,6 +733,77 @@ export const EXERCISES: Exercise[] = [
     toleranceBonus: 25,
     sources: [NHS, VFE],
   },
+  // ── Melodies: public-domain tunes sung on a syllable, so the scale work turns into music ──
+  melody({
+    id: 'song-ode-to-joy',
+    name: 'Ode to Joy',
+    difficulty: 1,
+    credit: 'Ludwig van Beethoven, 1824',
+    purpose: 'Moves by step inside five notes: the gentlest way to turn scale practice into a tune.',
+    bpm: 104,
+    notes: [4, 4, 5, 7, 7, 5, 4, 2, 0, 0, 2, 4, 4, 2, 2, 4, 4, 5, 7, 7, 5, 4, 2, 0, 0, 2, 4, 2, 0, 0],
+    beats: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1.5, 0.5, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1.5, 0.5, 2],
+  }),
+  melody({
+    id: 'song-twinkle',
+    name: 'Twinkle, Twinkle, Little Star',
+    difficulty: 1,
+    credit: 'French melody, 1761',
+    purpose: 'A leap of a fifth at the start, then an easy walk down. Good for landing a jump cleanly.',
+    bpm: 100,
+    notes: [...TW_A, ...TW_B, ...TW_C, ...TW_C, ...TW_A, ...TW_B],
+    beats: Array.from({ length: 6 }, () => [1, 1, 1, 1, 1, 1, 2]).flat(),
+  }),
+  melody({
+    id: 'song-jingle-bells',
+    name: 'Jingle Bells',
+    difficulty: 1,
+    credit: 'James Lord Pierpont, 1857',
+    purpose: 'Lots of repeated notes: each one has to start on pitch, not slide up to it.',
+    bpm: 132,
+    notes: [...JB, 4, 2, 2, 4, 2, 7, ...JB, 7, 7, 5, 2, 0],
+    beats: [...JB_BEATS, 1, 1, 1, 1, 2, 2, ...JB_BEATS, 1, 1, 1, 1, 4],
+  }),
+  melody({
+    id: 'song-frere-jacques',
+    name: 'Frère Jacques',
+    difficulty: 2,
+    credit: 'French round, 18th century',
+    purpose: 'Four short phrases, each sung twice, ending on a drop below the home note.',
+    bpm: 108,
+    notes: [0, 2, 4, 0, 0, 2, 4, 0, 4, 5, 7, 4, 5, 7, 7, 9, 7, 5, 4, 0, 7, 9, 7, 5, 4, 0, 0, -5, 0, 0, -5, 0],
+    beats: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 2, 0.5, 0.5, 0.5, 0.5, 1, 1, 0.5, 0.5, 0.5, 0.5, 1, 1, 1, 1, 2, 1, 1, 2],
+  }),
+  melody({
+    id: 'song-auld-lang-syne',
+    name: 'Auld Lang Syne',
+    difficulty: 2,
+    credit: 'Scottish folk melody',
+    purpose: 'A five-note folk scale with a long held high note in the middle of the phrase.',
+    bpm: 92,
+    notes: [-5, 0, 0, 0, 4, 2, 0, 2, 4, 0, 0, 4, 7, 9, 9, 7, 4, 4, 0, 2, 0, 2, 4, 0, -3, -3, -5, 0],
+    beats: [1, 1.5, 0.5, 1, 1, 1.5, 0.5, 1, 1, 1.5, 0.5, 1, 1, 3, 1, 1.5, 0.5, 1, 1, 1.5, 0.5, 1, 1, 1.5, 0.5, 1, 1, 3],
+  }),
+  melody({
+    id: 'song-amazing-grace',
+    name: 'Amazing Grace',
+    difficulty: 2,
+    credit: 'The “New Britain” hymn tune, 1829',
+    purpose: 'Slow, sustained and a full octave wide: steady breath and long notes that must not sag.',
+    bpm: 84,
+    notes: [-5, 0, 4, 0, 4, 2, 0, -3, -5, -5, 0, 4, 0, 4, 2, 7, 4, 7, 4, 7, 4, 0, -5, -3, 0, 0, -3, -5, -5, 0, 4, 0, 4, 2, 0],
+    beats: [1, 2, 0.5, 0.5, 2, 1, 2, 1, 2, 1, 2, 0.5, 0.5, 2, 1, 5, 1, 1.5, 0.5, 0.5, 0.5, 2, 1, 1.5, 0.5, 0.5, 0.5, 2, 1, 2, 0.5, 0.5, 2, 1, 3],
+  }),
+  melody({
+    id: 'song-row-your-boat',
+    name: 'Row, Row, Row Your Boat',
+    difficulty: 3,
+    credit: 'American round, 1852',
+    purpose: 'Quick triplets down a whole octave: agility with a tune attached.',
+    bpm: 66,
+    notes: [0, 0, 0, 2, 4, 4, 2, 4, 5, 7, 12, 12, 12, 7, 7, 7, 4, 4, 4, 0, 0, 0, 7, 5, 4, 2, 0],
+    beats: [1, 1, T2, T1, 1, T2, T1, T2, T1, 2, T1, T1, T1, T1, T1, T1, T1, T1, T1, T1, T1, T1, T2, T1, T2, T1, 2],
+  }),
 ];
 
 export const BY_ID = new Map(EXERCISES.map((e) => [e.id, e]));

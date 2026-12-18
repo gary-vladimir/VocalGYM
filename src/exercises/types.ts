@@ -1,4 +1,4 @@
-export type Category = 'warmup' | 'pitch' | 'scales' | 'intervals' | 'arpeggios' | 'agility' | 'range' | 'sustain' | 'cooldown';
+export type Category = 'warmup' | 'pitch' | 'scales' | 'intervals' | 'arpeggios' | 'agility' | 'range' | 'sustain' | 'songs' | 'cooldown';
 
 /** One note of a pattern: semitone offset from the rep's root, length in beats. */
 export interface Step {
@@ -47,10 +47,13 @@ export interface Exercise {
   /** Extra cents of tolerance for noisy sounds (lip trills, straws, hums, staccato, fast runs). */
   toleranceBonus?: number;
   /** Generates its own notes: single-note matching or intervals. */
-  random?: { count: number; maxJump: number; beats: number; intervals?: number[] };
+  /** `notes` pins the targets to specific MIDI pitches (practising the singer's weakest notes). */
+  random?: { count: number; maxJump: number; beats: number; intervals?: number[]; notes?: number[] };
   /** Harder variant unlocked after 3 sessions in a row at 85+. */
   next?: string;
   sources?: string[];
+  /** Melodies: who wrote the tune and when (all are in the public domain). */
+  credit?: string;
 }
 
 export interface Range {

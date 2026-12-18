@@ -3,7 +3,7 @@ import { engine } from '../audio/engine';
 import { midiToFreq, midiToName } from '../audio/music';
 import { RangeStepper, VOICE_TYPES, classify, comfortableFrom } from '../exercises/voice';
 import { getData, today, update } from '../store';
-import { Icon, LevelMeter } from './bits';
+import { Icon, Level, LiveBars, useTick } from './bits';
 import { Keyboard } from './Keyboard';
 import { micError } from './Player';
 
@@ -17,34 +17,36 @@ export function RangeTest({ onDone }: { onDone: () => void }) {
   const existing = getData().range;
   const [step, setStep] = useState<Step>('intro');
   const [error, setError] = useState('');
-  const [, setTick] = useState(0);
   const [speak, setSpeak] = useState<number | null>(null);
   const [full, setFull] = useState<[number, number] | null>(existing ? [existing.fullLow, existing.fullHigh] : null);
   const [comfy, setComfy] = useState<[number, number] | null>(existing ? [existing.low, existing.high] : null);
   const [lowFound, setLowFound] = useState<number | undefined>();
-  const st = useRef<{ stepper: RangeStepper | null; listenFrom: number; listenUntil: number; speech: number[]; speakStart: number }>({
+  const st = useRef<{ stepper: RangeStepper | null; listenFrom: number; listenUntil: number; speech: number[]; speakStart: number; timer: number }>({
     stepper: null,
     listenFrom: Infinity,
     listenUntil: 0,
     speech: [],
     speakStart: 0,
+    timer: 0,
   });
 
-  useEffect(() => {
-    let raf = 0;
-    const loop = () => {
-      setTick((n) => (n + 1) % 1e6);
-      raf = requestAnimationFrame(loop);
-    };
-    raf = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(raf);
-  }, []);
+  // The live readout refreshes 20 times a second: plenty for a note name, and far lighter than every frame.
+  useTick(step === 'speak' || step === 'low' || step === 'high' ? 50 : 100000);
+
+  useEffect(
+    () => () => {
+      clearTimeout(st.current.timer);
+      engine.synth?.stopAll();
+    },
+    [],
+  );
 
   const ensureMic = async () => {
     try {
       await engine.start({ deviceId: settings.deviceId, echoCancellation: settings.speakers });
       engine.tracker.a4 = settings.a4;
       engine.tracker.sensitivity = settings.sensitivity;
+      engine.output().synth.volume = settings.guideVolume;
       return true;
     } catch (e) {
       setError(micError(e as Error));
@@ -53,9 +55,9 @@ export function RangeTest({ onDone }: { onDone: () => void }) {
   };
 
   const playTone = (midi: number) => {
-    const ctx = engine.ctx!;
+    const { ctx, synth } = engine.output();
     const when = ctx.currentTime + 0.05;
-    engine.synth!.note(midi, when, TONE_SECONDS, { timbre: 'piano', a4: settings.a4 });
+    synth.note(midi, when, TONE_SECONDS, { timbre: 'piano', a4: settings.a4 });
     // Do not listen while the tone sounds, so the mic never "passes" on the piano itself.
     st.current.listenFrom = when + TONE_SECONDS + engine.outputDelay + 0.15;
     st.current.listenUntil = st.current.listenFrom + LISTEN_SECONDS;
@@ -107,8 +109,10 @@ export function RangeTest({ onDone }: { onDone: () => void }) {
   const startSide = (side: 'low' | 'high', S: number) => {
     const startNote = side === 'low' ? S - 1 : S + 2;
     st.current.stepper = new RangeStepper(startNote, side === 'low' ? -1 : 1, side === 'low' ? 28 : 96);
+    st.current.listenFrom = Infinity;
     setStep(side);
-    setTimeout(() => playTone(startNote), 400);
+    clearTimeout(st.current.timer);
+    st.current.timer = window.setTimeout(() => playTone(startNote), 400);
   };
 
   const finishSide = () => {
@@ -153,6 +157,8 @@ export function RangeTest({ onDone }: { onDone: () => void }) {
       };
       d.rangeHistory.push({ day: today(), low: comfy[0], high: comfy[1] });
       d.lastRangeBump = undefined;
+      // Today's set was built for the old range; build it again.
+      d.plan = undefined;
     });
     onDone();
   };
@@ -175,146 +181,142 @@ export function RangeTest({ onDone }: { onDone: () => void }) {
   };
 
   const s = engine.last;
-  const voiced = s?.voiced && engine.ctx && engine.ctx.currentTime - s.t < 0.15;
+  const voiced = engine.voicedNow();
   const stepper = st.current.stepper;
-  const listening = engine.ctx && engine.ctx.currentTime >= st.current.listenFrom;
+  const listening = !!engine.ctx && engine.ctx.currentTime >= st.current.listenFrom;
+  const live = step === 'speak' || step === 'low' || step === 'high';
+  const onIt = voiced && !!stepper && step !== 'speak' && Math.abs(s!.midi - stepper.note) <= 0.5;
+  const stepNo = step === 'speak' ? 1 : step === 'low' ? 2 : step === 'high' ? 3 : 0;
 
   return (
-    <div class="stack fade-in" style={{ gap: '28px', maxWidth: '980px', margin: '0 auto', width: '100%' }}>
-      <div class="stack" style={{ gap: '10px' }}>
-        <span class="eyebrow">
-          Range test{step === 'speak' ? ' · step 1 of 3' : step === 'low' ? ' · step 2 of 3' : step === 'high' ? ' · step 3 of 3' : ''}
-        </span>
-        <h1 style={{ fontSize: '38px' }}>
+    <div class="page fade-in" style={{ maxWidth: '900px', margin: '0 auto', width: '100%' }}>
+      <div class="page-head">
+        {stepNo > 0 && <span class="kicker">Step {stepNo} of 3</span>}
+        <h1 class="h1-sm">
           {step === 'intro' && 'Find your comfortable range'}
-          {step === 'speak' && 'Talk to me for a moment'}
-          {step === 'low' && 'Now, how low can you go comfortably?'}
+          {step === 'speak' && 'Talk for a moment'}
+          {step === 'low' && 'How low can you go, comfortably?'}
           {step === 'high' && 'And how high?'}
           {step === 'result' && 'Your range'}
         </h1>
-        <p class="sub" style={{ maxWidth: '660px' }}>
-          {step === 'intro' && 'About 2 minutes. You will hear a note, sing it back on “ah” and hold it for a second. Each note steps lower, then higher. Stay comfortable: this measures easy singing, not extremes. It works best before a long singing session.'}
-          {step === 'speak' && 'Say “uh-huh”, then count “one, two, three, four, five” in your normal speaking voice. This gives us your starting note.'}
-          {step === 'low' && 'Listen to the note, then sing it on a relaxed “ah” or “uh” and hold it. Each pass steps one semitone lower. When it gets croaky or breathy, press “That’s my lowest”.'}
-          {step === 'high' && 'Same again going up. Light head voice or falsetto is fine up top; do not strain. Press “That’s my highest” whenever it stops feeling easy.'}
-          {step === 'result' && 'Exercises are built inside the green part. You can nudge it if it feels too high or low, and retest any time.'}
+        <p class="sub">
+          {step === 'intro' && 'About two minutes. You hear a note, sing it back on “ah” and hold it for a second. The notes step lower, then higher. Stay comfortable: this measures easy singing, not extremes.'}
+          {step === 'speak' && 'Say “uh-huh”, then count from one to five in your normal speaking voice. That gives the test its starting note.'}
+          {step === 'low' && 'Listen to the note, then sing it on a relaxed “ah” and hold it. Each pass steps one semitone lower. When it turns croaky or breathy, stop there.'}
+          {step === 'high' && 'The same, going up. Light head voice or falsetto is fine at the top; do not strain. Stop as soon as it no longer feels easy.'}
+          {step === 'result' && 'Exercises stay inside the bright keys. Nudge the edges if it feels too high or too low; you can retest any time.'}
         </p>
       </div>
 
       {error && <div class="notice warn">{error}</div>}
 
       {step === 'intro' && (
-        <div class="stack" style={{ gap: '24px' }}>
+        <>
           <div class="hstack">
-            <button class="btn primary" onClick={start}>
+            <button class="btn primary block-m" onClick={start}>
               <Icon name="mic" size={18} /> Start the test
             </button>
             {existing && (
-              <button class="btn" onClick={() => setStep('result')}>
+              <button class="btn block-m" onClick={() => setStep('result')}>
                 Adjust my current range
               </button>
             )}
           </div>
           <div class="card">
-            <span class="card-label">Or pick a voice type instead</span>
+            <span class="card-label">Or pick the voice type closest to yours</span>
             <div class="filters">
               {VOICE_TYPES.map((v) => (
                 <button key={v.name} onClick={() => pickType(v.name)}>
-                  {v.name} · {midiToName(v.comfortable[0])}–{midiToName(v.comfortable[1])}
+                  {v.name}, {midiToName(v.comfortable[0])} to {midiToName(v.comfortable[1])}
                 </button>
               ))}
             </div>
           </div>
-        </div>
+        </>
       )}
 
-      {(step === 'speak' || step === 'low' || step === 'high') && (
-        <div class="row" style={{ gap: '20px' }}>
-          <div class="main-col card" style={{ alignItems: 'center', padding: '28px', gap: '16px', background: 'var(--panel-2)' }}>
-            <Wave active={!!voiced} />
-            <span style={{ fontSize: '96px', fontWeight: 600, letterSpacing: '-0.05em', lineHeight: 1, minHeight: '96px' }}>{voiced ? midiToName(s!.midi) : '–'}</span>
-            <span class="mono muted" style={{ fontSize: '15px', minHeight: '20px' }}>
-              {voiced ? `${s!.freq.toFixed(1)} Hz` : step === 'speak' ? 'listening…' : listening ? 'your turn' : 'listen…'}
+      {live && (
+        <>
+          <div class="card range-stage">
+            <div style={{ width: '100%', maxWidth: '340px' }}>
+              <LiveBars />
+            </div>
+            <span class={onIt ? 'range-note lit' : 'range-note'}>{voiced ? midiToName(s!.midi) : '–'}</span>
+            <span class="muted num" style={{ minHeight: '24px' }}>
+              {step === 'speak' ? (voiced ? `${s!.freq.toFixed(0)} Hz` : 'Listening…') : !stepper ? '' : !listening ? 'Listen…' : (
+                <>
+                  Your turn: sing <b style={{ color: 'var(--gold)' }}>{midiToName(stepper.note)}</b> <span class="dim">({midiToFreq(stepper.note, settings.a4).toFixed(0)} Hz)</span>
+                </>
+              )}
             </span>
             {stepper && step !== 'speak' && (
-              <>
-                <span class="sub">
-                  Sing <b style={{ color: 'var(--good)' }}>{midiToName(stepper.note)}</b> <span class="dim mono">({midiToFreq(stepper.note, settings.a4).toFixed(0)} Hz)</span>
-                </span>
-                <div style={{ width: '100%', maxWidth: '360px' }}>
-                  <div class="bar" style={{ height: '8px' }}>
-                    <div style={{ width: `${Math.min(100, (stepper.held / stepper.holdNeeded) * 100)}%`, background: 'var(--good)' }} />
-                  </div>
+              <div style={{ width: '100%', maxWidth: '340px' }} title="Hold the note until the bar fills">
+                <div class="bar" style={{ height: '8px' }}>
+                  <div style={{ width: `${Math.min(100, (stepper.held / stepper.holdNeeded) * 100)}%`, transition: 'none' }} />
                 </div>
-              </>
+              </div>
             )}
-            <div style={{ width: '100%', maxWidth: '360px' }}>
-              <LevelMeter level={s?.rms ?? 0} />
+            <div class="hstack" style={{ justifyContent: 'center', marginTop: '6px' }}>
+              {step === 'speak' && (
+                <button class="btn" onClick={skipSpeak}>
+                  Skip this step
+                </button>
+              )}
+              {(step === 'low' || step === 'high') && (
+                <>
+                  <button class="btn primary" onClick={finishSide}>
+                    That is my {step === 'low' ? 'lowest' : 'highest'}
+                  </button>
+                  <button class="btn" onClick={() => stepper && playTone(stepper.note)}>
+                    Play the note again
+                  </button>
+                </>
+              )}
             </div>
           </div>
-          <aside class="side-col">
-            <div class="card">
+          <div class="grid-3">
+            <div class="card stat">
               <span class="card-label">Speaking note</span>
-              <span class="big-num mono">{speak !== null ? midiToName(speak) : '…'}</span>
+              <span class="big-num">{speak !== null ? midiToName(speak) : '…'}</span>
             </div>
-            <div class="card">
+            <div class="card stat">
               <span class="card-label">Lowest</span>
-              <span class="big-num mono">{step === 'low' ? (stepper?.best !== undefined ? midiToName(stepper.best) : '…') : lowFound !== undefined ? midiToName(lowFound) : '—'}</span>
+              <span class="big-num">{step === 'low' ? (stepper?.best !== undefined ? midiToName(stepper.best) : '…') : lowFound !== undefined ? midiToName(lowFound) : '—'}</span>
             </div>
-            <div class="card">
+            <div class="card stat">
               <span class="card-label">Highest</span>
-              <span class="big-num mono">{step === 'high' && stepper?.best !== undefined ? midiToName(stepper.best) : '—'}</span>
+              <span class="big-num">{step === 'high' && stepper?.best !== undefined ? midiToName(stepper.best) : '—'}</span>
             </div>
-            {step === 'speak' && (
-              <button class="btn" onClick={skipSpeak}>
-                Skip this step
-              </button>
-            )}
-            {(step === 'low' || step === 'high') && (
-              <>
-                <button class="btn primary" onClick={finishSide}>
-                  That’s my {step === 'low' ? 'lowest' : 'highest'}
-                </button>
-                <button class="btn small" onClick={() => stepper && playTone(stepper.note)}>
-                  Play the note again
-                </button>
-              </>
-            )}
-          </aside>
-        </div>
-      )}
-
-      {(step === 'speak' || step === 'low' || step === 'high') && (
-        <Keyboard marks={stepper?.passed ?? []} current={step !== 'speak' ? stepper?.note : undefined} full={step === 'high' && lowFound !== undefined ? [lowFound, lowFound] : undefined} />
+          </div>
+          <Keyboard marks={stepper?.passed ?? []} current={step !== 'speak' ? stepper?.note : undefined} full={step === 'high' && lowFound !== undefined ? [lowFound, lowFound] : undefined} />
+        </>
       )}
 
       {step === 'result' && full && comfy && (
-        <div class="stack" style={{ gap: '20px' }}>
-          <div class="row" style={{ gap: '16px' }}>
-            <div class="card" style={{ flex: '1 1 260px' }}>
+        <>
+          <div class="grid-3">
+            <div class="card">
               <span class="card-label">Comfortable</span>
-              <span class="big-num mono" style={{ fontSize: '34px' }}>
-                {midiToName(comfy[0])} <span class="dim">—</span> {midiToName(comfy[1])}
+              <span class="big-num">
+                {midiToName(comfy[0])} to {midiToName(comfy[1])}
               </span>
-              <span class="dim" style={{ fontSize: '14px' }}>
-                Closest voice type: {classify(comfy[0], comfy[1]).name}
-              </span>
+              <span class="dim small">Closest voice type: {classify(comfy[0], comfy[1]).name.toLowerCase()}</span>
             </div>
-            <div class="card" style={{ flex: '1 1 200px' }}>
+            <div class="card">
               <span class="card-label">Full range found</span>
-              <span class="big-num mono">
-                {midiToName(full[0])} — {midiToName(full[1])}
+              <span class="big-num">
+                {midiToName(full[0])} to {midiToName(full[1])}
               </span>
-              <span class="dim" style={{ fontSize: '14px' }}>{full[1] - full[0]} semitones</span>
+              <span class="dim small">{full[1] - full[0]} semitones</span>
             </div>
-            <div class="card" style={{ flex: '1 1 260px' }}>
+            <div class="card">
               <span class="card-label">Adjust by hand</span>
               <Nudger label="Bottom" value={comfy[0]} onDown={() => nudge(0, -1)} onUp={() => nudge(0, 1)} />
               <Nudger label="Top" value={comfy[1]} onDown={() => nudge(1, -1)} onUp={() => nudge(1, 1)} />
             </div>
           </div>
-          <Keyboard full={full} comfortable={comfy} />
-          <div class="hstack">
+          <Keyboard from={Math.min(36, full[0] - 2)} to={Math.max(84, full[1] + 2)} full={full} comfortable={comfy} />
+          <div class="hstack dock">
             <button class="btn primary" onClick={save}>
               Save range
             </button>
@@ -322,6 +324,13 @@ export function RangeTest({ onDone }: { onDone: () => void }) {
               Redo the test
             </button>
           </div>
+        </>
+      )}
+
+      {live && (
+        <div style={{ maxWidth: '340px' }}>
+          <span class="dim tiny">Input level</span>
+          <Level />
         </div>
       )}
     </div>
@@ -330,39 +339,17 @@ export function RangeTest({ onDone }: { onDone: () => void }) {
 
 function Nudger({ label, value, onDown, onUp }: { label: string; value: number; onDown: () => void; onUp: () => void }) {
   return (
-    <div class="hstack" style={{ gap: '8px', justifyContent: 'space-between' }}>
-      <span class="dim" style={{ fontSize: '14px', width: '56px' }}>
+    <div class="nudger">
+      <span class="dim small" style={{ width: '56px' }}>
         {label}
       </span>
-      <button class="icon-btn" style={{ width: '44px', height: '44px', borderRadius: '12px' }} aria-label={`${label} lower`} onClick={onDown}>
+      <button class="icon-btn" aria-label={`${label} lower`} onClick={onDown}>
         −
       </button>
-      <span class="mono" style={{ flex: 1, textAlign: 'center', fontSize: '18px' }}>
-        {midiToName(value)}
-      </span>
-      <button class="icon-btn" style={{ width: '44px', height: '44px', borderRadius: '12px' }} aria-label={`${label} higher`} onClick={onUp}>
+      <span class="val">{midiToName(value)}</span>
+      <button class="icon-btn" aria-label={`${label} higher`} onClick={onUp}>
         +
       </button>
     </div>
-  );
-}
-
-/** Animated bars: they dance while a voice is detected and rest otherwise. */
-function Wave({ active }: { active: boolean }) {
-  return (
-    <svg viewBox="0 0 320 80" style={{ width: '100%', maxWidth: '320px', height: '80px' }} aria-hidden="true">
-      {Array.from({ length: 21 }, (_, i) => (
-        <rect
-          key={i}
-          x={4 + i * 15}
-          y="10"
-          width="8"
-          height="60"
-          rx="4"
-          fill={active ? '#7CF2B0' : '#2C3140'}
-          style={{ transformOrigin: 'center', transformBox: 'fill-box', animation: active ? `breathe 1s ${(i * 0.07).toFixed(2)}s ease-in-out infinite` : 'none', transform: active ? undefined : 'scaleY(0.2)', transition: 'fill .2s' }}
-        />
-      ))}
-    </svg>
   );
 }

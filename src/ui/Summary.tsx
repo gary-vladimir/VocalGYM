@@ -1,153 +1,360 @@
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { decodeTake, engine } from '../audio/engine';
 import { midiToName } from '../audio/music';
+import { SoundScheduler } from '../audio/scheduler';
+import { BY_ID } from '../exercises/library';
 import type { Assessment } from '../exercises/score';
 import type { Exercise } from '../exercises/types';
-import type { VocalRange } from '../store';
-import { Bar } from './bits';
+import { getData, type Settings, type VocalRange } from '../store';
+import { Bar, Icon, Stars } from './bits';
+import { Lane } from './lane';
+import type { TakeData } from './Player';
 
 interface Props {
   exercise: Exercise;
   result: Assessment;
+  take: TakeData;
   tolerance: number;
+  settings: Settings;
   onAgain: () => void;
   nextHref?: string;
   backHref: string;
+  doneHref?: string;
   notice?: string;
   rangeMoved?: 'high' | 'low' | null;
   range?: VocalRange;
+  prevBest: number;
+  position?: { index: number; total: number };
 }
 
-function Stars({ n }: { n: number }) {
-  return (
-    <div class="hstack" style={{ gap: '6px' }} role="img" aria-label={`${n} of 3 stars`}>
-      {[0, 1, 2].map((i) => (
-        <svg key={i} width="26" height="26" viewBox="0 0 24 24" aria-hidden="true" style={{ animation: `pop .5s ${0.6 + i * 0.18}s both` }}>
-          <path d="M12 2.8l2.8 5.8 6.3.9-4.6 4.4 1.1 6.3L12 17.2l-5.6 3 1.1-6.3L2.9 9.5l6.3-.9z" fill={i < n ? '#FFD36B' : '#222632'} stroke={i < n ? '#FFD36B' : '#2C3140'} stroke-linejoin="round" />
-        </svg>
-      ))}
-    </div>
-  );
-}
-
-export function Summary({ exercise, result: a, tolerance, onAgain, nextHref, backHref, notice, rangeMoved, range }: Props) {
-  const circ = 2 * Math.PI * 80;
+export function Summary({ exercise, result: a, take, tolerance, settings, onAgain, nextHref, backHref, doneHref, notice, rangeMoved, range, prevBest, position }: Props) {
+  const circ = 2 * Math.PI * 70;
   const metrics = [
-    { label: 'Pitch accuracy', value: `${pct(a.accuracy)}%`, k: a.accuracy, color: 'var(--good)' },
-    { label: 'Time on note', value: `${pct(a.timeOnNote)}%`, k: a.timeOnNote, color: 'var(--good)' },
-    { label: 'Stability', value: Number.isFinite(a.stabilityCents) ? `±${Math.round(a.stabilityCents)}¢` : `${pct(a.stability)}%`, k: a.stability, color: 'var(--blue)' },
-    { label: 'Note changes', value: `${pct(a.transitions)}%`, k: a.transitions, color: 'var(--blue)' },
-    { label: 'Voice detected', value: `${pct(a.coverage)}%`, k: a.coverage, color: 'var(--blue)' },
+    { label: 'Pitch accuracy', value: `${pct(a.accuracy)}%`, k: a.accuracy },
+    { label: 'Time on the note', value: `${pct(a.timeOnNote)}%`, k: a.timeOnNote },
+    { label: 'Steadiness', value: Number.isFinite(a.stabilityCents) ? `±${Math.round(a.stabilityCents)}¢` : `${pct(a.stability)}%`, k: a.stability },
+    { label: 'Landing each note', value: `${pct(a.transitions)}%`, k: a.transitions },
+    { label: 'Voice heard', value: `${pct(a.coverage)}%`, k: a.coverage },
   ];
-  const bars = a.byIndex;
-  const scale = 1.1; // px per cent
-  const chartW = Math.max(320, bars.length * 70);
+  const primaryHref = nextHref ?? doneHref ?? backHref;
+  const primaryLabel = nextHref ? 'Next exercise' : doneHref ? 'Finish workout' : 'Done';
+
+  // Enter moves on, R retries.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === 'BUTTON' || tag === 'A' || tag === 'INPUT' || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key === 'Enter') location.hash = primaryHref;
+      else if (e.key === 'r' || e.key === 'R') onAgain();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [primaryHref]);
+
+  // How close the harder variation is: three takes in a row at 85 or more.
+  const next = exercise.next ? BY_ID.get(exercise.next) : undefined;
+  let strong = 0;
+  if (next) {
+    const mine = getData().results.filter((r) => r.exerciseId === exercise.id);
+    for (let i = mine.length - 1; i >= 0 && mine[i].score >= 85 && strong < 3; i--) strong++;
+  }
 
   return (
-    <div class="stack fade-in" style={{ gap: '28px', maxWidth: '960px', margin: '0 auto', width: '100%' }}>
-      <div class="row" style={{ alignItems: 'center', gap: '32px' }}>
-        <svg width="200" height="200" viewBox="0 0 200 200" role="img" aria-label={`Score ${a.score}`}>
-          <circle cx="100" cy="100" r="80" fill="none" stroke="#1F2330" stroke-width="16" />
+    <div class="summary fade-in">
+      <div class="summary-hero">
+        <svg class="score-ring" viewBox="0 0 168 168" role="img" aria-label={`Score ${a.score} out of 100`}>
+          <circle cx="84" cy="84" r="70" fill="none" stroke="var(--line)" stroke-width="12" />
           <circle
-            cx="100"
-            cy="100"
-            r="80"
+            cx="84"
+            cy="84"
+            r="70"
             fill="none"
-            stroke={a.score >= 60 ? '#7CF2B0' : '#FFB86B'}
-            stroke-width="16"
+            stroke={a.score >= 60 ? 'var(--gold)' : 'var(--cool)'}
+            stroke-width="12"
             stroke-linecap="round"
-            transform="rotate(-90 100 100)"
+            transform="rotate(-90 84 84)"
             stroke-dasharray={circ}
-            style={{ strokeDashoffset: circ * (1 - a.score / 100), animation: 'ring 1.4s cubic-bezier(.2,.8,.2,1) both', ['--circ' as string]: circ }}
+            style={{ strokeDashoffset: circ * (1 - a.score / 100), animation: 'ring 1.2s cubic-bezier(.2,.8,.2,1) both', ['--circ' as string]: circ }}
           />
-          <text x="100" y="106" text-anchor="middle" font-size="46" font-weight="600" fill="#ECEAE3">
+          <text x="84" y="97" text-anchor="middle" font-size="50" font-weight="520" fill="var(--text)">
             {a.score}
           </text>
-          <text x="100" y="132" text-anchor="middle" font-size="13" fill="#8A90A0">
-            score
-          </text>
         </svg>
-        <div class="stack" style={{ flex: '1 1 320px', minWidth: 0, gap: '10px' }}>
-          <span class="eyebrow">Exercise complete</span>
-          <h1 style={{ fontSize: '38px' }}>{exercise.name}</h1>
-          <Stars n={a.stars} />
+        <div class="summary-text">
+          <span class="dim small">
+            {position ? `${position.index + 1} of ${position.total} done` : 'Take complete'}
+          </span>
+          <h1 class="h1-sm">{exercise.name}</h1>
+          <div class="hstack" style={{ gap: '10px 14px' }}>
+            <Stars n={a.stars} />
+            {prevBest >= 0 && a.score > prevBest && <span class="chip gold num">New best, up from {prevBest}</span>}
+            {prevBest >= 0 && a.score <= prevBest && <span class="dim small num">Your best is {prevBest}</span>}
+          </div>
           <p class="sub">{a.tip}</p>
         </div>
       </div>
 
-      {notice && <div class="notice">{notice}</div>}
+      {notice && <div class="notice warn">{notice}</div>}
       {rangeMoved && range && (
         <div class="notice">
-          Your comfortable range grew: the {rangeMoved === 'high' ? 'top' : 'bottom'} is now <b>{midiToName(rangeMoved === 'high' ? range.high : range.low)}</b>. Exercises will follow
-          gently.
+          <span>
+            Your comfortable range grew: the {rangeMoved === 'high' ? 'top' : 'bottom'} is now <b>{midiToName(rangeMoved === 'high' ? range.high : range.low)}</b>. Exercises will follow gently.
+          </span>
+        </div>
+      )}
+      {next && strong > 0 && (
+        <div class="notice">
+          <span>{strong >= 3 ? `Three strong takes in a row. “${next.name}” takes this exercise’s place in your workout.` : `${strong} of 3 strong takes in a row toward unlocking “${next.name}”.`}</span>
         </div>
       )}
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '12px' }}>
+      <Replay take={take} settings={settings} timbre={exercise.timbre ?? 'piano'} />
+
+      <div class="metrics">
         {metrics.map((m) => (
-          <div class="card" key={m.label}>
+          <div class="card metric" key={m.label}>
             <span class="card-label">{m.label}</span>
-            <span class="big-num" style={{ fontSize: '26px' }}>
-              {m.value}
-            </span>
-            <Bar value={m.k} color={m.color} />
+            <span class="big-num">{m.value}</span>
+            <Bar value={m.k} />
           </div>
         ))}
       </div>
 
-      {bars.length > 1 && (
+      {a.byIndex.length > 1 && a.byIndex.length <= 24 && (
         <div class="card">
-          <span class="card-label">Average pitch error per note of the pattern</span>
-          <div style={{ overflowX: 'auto' }}>
-            <svg viewBox={`0 0 ${chartW} 170`} style={{ width: '100%', minWidth: `${Math.min(chartW, 600)}px`, height: 'auto' }} role="img" aria-label="Average cents error per pattern note">
-              <rect x="0" y={75 - tolerance * scale} width={chartW} height={tolerance * 2 * scale} fill="#7CF2B0" fill-opacity=".07" />
-              <line x1="0" y1="75" x2={chartW} y2="75" stroke="#2C3140" />
-              {bars.map((b, i) => {
-                const c = Number.isFinite(b.cents) ? Math.max(-60, Math.min(60, b.cents)) : 0;
-                const h = Math.max(3, Math.abs(c) * scale);
-                const x = 10 + i * (chartW / bars.length);
-                const w = Math.min(56, chartW / bars.length - 14);
-                const good = Number.isFinite(b.cents) && Math.abs(b.cents) <= tolerance;
-                return (
-                  <g key={i}>
-                    <rect x={x} y={c >= 0 ? 75 - h : 75} width={w} height={h} rx="5" fill={!Number.isFinite(b.cents) ? '#353B4C' : good ? '#7CF2B0' : '#FFB86B'} style={{ animation: `fadein .5s ${i * 0.05}s both` }} />
-                    <text x={x + w / 2} y="160" text-anchor="middle" font-size="12" fill="#8A90A0" font-family="JetBrains Mono, monospace">
-                      {exercise.random ? midiToName(b.midi) : i + 1}
-                    </text>
-                    {Number.isFinite(b.cents) && (
-                      <text x={x + w / 2} y={c >= 0 ? 75 - h - 6 : 75 + h + 14} text-anchor="middle" font-size="11" fill="#A3A8B5" font-family="JetBrains Mono, monospace">
-                        {b.cents > 0 ? '+' : ''}
-                        {Math.round(b.cents)}
-                      </text>
-                    )}
-                  </g>
-                );
-              })}
-            </svg>
-          </div>
-          <span class="dim" style={{ fontSize: '12px' }}>
-            Green band = ±{tolerance} cents. Above the line is sharp, below is flat.
-          </span>
+          <span class="card-label">{exercise.random ? 'How far off you landed on each note' : 'How far off you landed on each note of the pattern, averaged over the reps'}</span>
+          <NoteChart bars={a.byIndex} tolerance={tolerance} names={!!exercise.random} />
+          <span class="dim tiny">The band is ±{tolerance} cents, your in-tune zone. Above the line is sharp, below is flat.</span>
         </div>
       )}
 
-      <div class="hstack">
-        {nextHref ? (
-          <a href={nextHref} class="btn primary">
-            Next exercise
-          </a>
-        ) : (
-          <a href={backHref} class="btn primary">
-            Done
-          </a>
-        )}
+      <div class="dock">
+        <a href={primaryHref} class="btn primary">
+          {primaryLabel} <Icon name="next" size={18} />
+        </a>
         <button class="btn" onClick={onAgain}>
           Try again
         </button>
-        {nextHref && (
-          <a href={backHref} class="btn">
+        {(nextHref || doneHref) && (
+          <a href={backHref} class="btn quiet">
             Back to today
           </a>
         )}
       </div>
+    </div>
+  );
+}
+
+/** The whole take on one strip, with the recording behind a play button. */
+function Replay({ take, settings, timbre }: { take: TakeData; settings: Settings; timbre: 'piano' | 'soft' }) {
+  const scroller = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const lane = useRef<Lane | null>(null);
+  const live = useRef<{ src: AudioBufferSourceNode; sched: SoundScheduler | null; raf: number } | null>(null);
+  const buffer = useRef<AudioBuffer | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const [piano, setPiano] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const cursor = useRef(-1);
+
+  const draw = () => lane.current?.draw({ now: cursor.current, trace: take.trace });
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    const box = scroller.current;
+    if (!canvas || !box) return;
+    const l = new Lane(canvas, take.tl, { fit: true, gutter: false });
+    l.hits = take.hits;
+    l.lit = take.lit;
+    lane.current = l;
+    const size = () => {
+      // Short takes fill the card; long ones scroll sideways so notes stay readable.
+      canvas.style.width = `${Math.max(box.clientWidth, Math.ceil(take.tl.duration * 34))}px`;
+      draw();
+    };
+    size();
+    const ro = new ResizeObserver(size);
+    ro.observe(box);
+    void document.fonts?.ready.then(draw);
+    return () => {
+      ro.disconnect();
+      stop();
+    };
+  }, []);
+
+  const stop = () => {
+    const p = live.current;
+    live.current = null;
+    if (p) {
+      cancelAnimationFrame(p.raf);
+      p.src.onended = null;
+      try {
+        p.src.stop();
+      } catch {
+        /* already stopped */
+      }
+      p.sched?.stop();
+    }
+    setPlaying(false);
+  };
+
+  const play = async (fromE?: number) => {
+    if (!take.audio) return;
+    stop();
+    const { ctx, synth } = engine.output();
+    try {
+      buffer.current ??= await decodeTake(ctx, take.audio.blob);
+    } catch {
+      setFailed(true);
+      return;
+    }
+    const buf = buffer.current;
+    const first = Math.max(0, take.audioFrom);
+    let startE = Math.max(first, fromE ?? first);
+    if (startE >= take.end - 0.3) startE = first;
+    const t0 = ctx.currentTime + 0.12;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.connect(ctx.destination);
+    src.start(t0, Math.max(0, startE - take.audioFrom));
+    let sched: SoundScheduler | null = null;
+    if (piano) {
+      synth.volume = settings.guideVolume * 0.7;
+      sched = new SoundScheduler(ctx, synth, take.tl.sounds, { timbre, a4: settings.a4 });
+      sched.until = take.end;
+      sched.start(t0 - startE, startE);
+    }
+    const p = { src, sched, raf: 0 };
+    live.current = p;
+    src.onended = () => live.current === p && finish();
+    const finish = () => {
+      stop();
+      cursor.current = -1;
+      draw();
+    };
+    const frame = () => {
+      if (live.current !== p) return;
+      const e = startE + (ctx.currentTime - t0) - engine.outputDelay;
+      cursor.current = e;
+      draw();
+      // Keep the cursor in view on long takes.
+      const box = scroller.current;
+      const canvas = canvasRef.current;
+      if (box && canvas && canvas.clientWidth > box.clientWidth) {
+        const x = (e / take.tl.duration) * canvas.clientWidth;
+        if (x > box.scrollLeft + box.clientWidth * 0.85 || x < box.scrollLeft) box.scrollLeft = Math.max(0, x - box.clientWidth * 0.15);
+      }
+      if (e >= take.end + 0.3) return finish();
+      p.raf = requestAnimationFrame(frame);
+    };
+    p.raf = requestAnimationFrame(frame);
+    setPlaying(true);
+  };
+
+  return (
+    <div class="card take">
+      <div class="take-head">
+        <div class="hstack" style={{ gap: '8px 18px' }}>
+          <span class="card-label">Your take</span>
+          <span class="legend">
+            <span>
+              <span class="sw" style={{ background: 'var(--gold)' }} />
+              on the note
+            </span>
+            <span>
+              <span class="sw" style={{ background: 'var(--cool)' }} />
+              off it
+            </span>
+          </span>
+        </div>
+        {take.audio && !failed && (
+          <div class="hstack" style={{ gap: '14px' }}>
+            <label class="mini-toggle">
+              <input type="checkbox" class="switch" checked={piano} disabled={playing} onChange={(e) => setPiano((e.target as HTMLInputElement).checked)} />
+              With the piano
+            </label>
+            <button class="btn small" onClick={() => (playing ? stop() : void play())}>
+              <Icon name={playing ? 'stop' : 'play'} size={14} /> {playing ? 'Stop' : 'Listen back'}
+            </button>
+          </div>
+        )}
+      </div>
+      <div class="take-scroll" ref={scroller}>
+        <canvas
+          ref={canvasRef}
+          aria-label="Your whole take: target notes with your pitch drawn over them"
+          onClick={(e) => take.audio && !failed && lane.current && void play(lane.current.timeAtX(e.clientX))}
+          style={{ cursor: take.audio && !failed ? 'pointer' : 'default' }}
+        />
+      </div>
+      {take.audio && !failed ? (
+        <span class="dim tiny">Click anywhere on the strip to hear that moment. The recording stays in this tab’s memory and is gone when you leave this screen.</span>
+      ) : (
+        <span class="dim tiny">{failed ? 'The recording could not be played back in this browser.' : 'Recording is not available in this browser, so there is nothing to play back.'}</span>
+      )}
+    </div>
+  );
+}
+
+/** Signed error per note, drawn at the card's real width so nothing is ever scaled or clipped. */
+function NoteChart({ bars, tolerance, names }: { bars: Assessment['byIndex']; tolerance: number; names: boolean }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [W, setW] = useState(0);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const measure = () => setW(Math.round(el.clientWidth));
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const H = 172;
+  const mid = 74;
+  const max = 80; // cents shown before a bar is capped
+  const k = 54 / max; // px per cent
+  const slot = W / bars.length;
+  const bw = Math.max(6, Math.min(44, slot - 8));
+  return (
+    <div ref={box} style={{ minHeight: `${H}px` }}>
+      {W > 0 && (
+        <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Average error in cents for each note" style={{ display: 'block' }}>
+          <rect x="0" y={mid - Math.min(max, tolerance) * k} width={W} height={Math.min(max, tolerance) * 2 * k} rx="6" fill="var(--gold)" fill-opacity=".07" />
+          <line x1="0" y1={mid} x2={W} y2={mid} stroke="var(--line-2)" />
+          {bars.map((b, i) => {
+            const has = Number.isFinite(b.cents);
+            const c = has ? Math.max(-max, Math.min(max, b.cents)) : 0;
+            const h = Math.max(3, Math.abs(c) * k);
+            const x = i * slot + (slot - bw) / 2;
+            const good = has && Math.abs(b.cents) <= tolerance;
+            const up = c >= 0;
+            return (
+              <g key={i}>
+                <rect
+                  x={x}
+                  y={up ? mid - h : mid}
+                  width={bw}
+                  height={h}
+                  rx={Math.min(5, bw / 2)}
+                  fill={!has ? 'var(--line-2)' : good ? 'var(--gold)' : 'var(--cool)'}
+                  style={{ transformBox: 'fill-box', transformOrigin: up ? 'bottom' : 'top', animation: `grow .5s ${(i * 0.03).toFixed(2)}s cubic-bezier(.2,.8,.2,1) both` }}
+                />
+                {has && slot >= 30 && (
+                  <text x={x + bw / 2} y={up ? mid - h - 6 : mid + h + 14} text-anchor="middle" font-size="11.5" fill="var(--muted)" style={{ fontVariantNumeric: 'tabular-nums' }}>
+                    {b.cents > 0 ? '+' : b.cents < 0 ? '−' : ''}
+                    {Math.abs(Math.round(b.cents))}
+                  </text>
+                )}
+                {(slot >= 22 || i % 2 === 0) && (
+                  <text x={x + bw / 2} y={H - 4} text-anchor="middle" font-size="12" fill="var(--dim)" style={{ fontVariantNumeric: 'tabular-nums' }}>
+                    {names ? midiToName(b.midi) : i + 1}
+                  </text>
+                )}
+              </g>
+            );
+          })}
+        </svg>
+      )}
     </div>
   );
 }

@@ -35,12 +35,24 @@ export interface ResultRecord {
   strained?: boolean;
   /** Range-edge exercises: did the note past the comfortable edge hold ≥ 0.7 s in tune? */
   edgePass?: boolean;
+  /** Seconds of notes sung in this take. */
+  secs?: number;
+}
+
+/** What we know about one pitch of the singer's voice, summed over every note sung there. */
+export interface NoteStat {
+  n: number; // notes attempted
+  on: number; // summed share of each note that was in tune
+  c: number; // summed signed error in cents (notes with a reading)
+  cn: number; // notes with a reading
 }
 
 export interface DayPlan {
   day: string;
   kind: string;
   items: { id: string; reps?: number }[];
+  /** Plan format; an older plan for today is rebuilt once so new parts of the set show up. */
+  v?: number;
 }
 
 export interface Data {
@@ -54,6 +66,8 @@ export interface Data {
   plan?: DayPlan;
   headphonesTipSeen?: boolean;
   lastRangeBump?: string;
+  /** Per MIDI note: how well the singer lands it. Feeds the voice map. */
+  noteStats?: Record<string, NoteStat>;
 }
 
 const KEY = 'vocal-gym';
@@ -105,6 +119,30 @@ export function useData(): Data {
     return () => void subs.delete(s);
   }, []);
   return data;
+}
+
+/**
+ * Fold one take's notes into the voice map. Slides are skipped, as are notes the singer did not attempt.
+ * Old evidence fades: once a pitch has plenty of notes, everything there is halved.
+ */
+export function recordNotes(d: Data, notes: { midi: number; glide: boolean; coverage: number; inTune: number; cents: number }[]): void {
+  const stats = (d.noteStats ??= {});
+  for (const n of notes) {
+    if (n.glide || n.coverage < 0.3) continue;
+    const s = (stats[String(n.midi)] ??= { n: 0, on: 0, c: 0, cn: 0 });
+    s.n += 1;
+    s.on += n.inTune;
+    if (Number.isFinite(n.cents)) {
+      s.c += n.cents;
+      s.cn += 1;
+    }
+    if (s.n > 80) {
+      s.n /= 2;
+      s.on /= 2;
+      s.c /= 2;
+      s.cn /= 2;
+    }
+  }
 }
 
 /** Research tiers: beginner 20/50, intermediate 15/35, advanced 10/25 cents (perfect/good). */

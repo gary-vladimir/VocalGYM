@@ -1,0 +1,11 @@
+{
+  "name": "Vocal Gym",
+  "short_name": "Vocal Gym",
+  "description": "A daily singing workout that listens and shows your pitch live.",
+  "start_url": "/#/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0c1c18",
+  "theme_color": "#0c1c18",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

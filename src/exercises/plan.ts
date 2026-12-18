@@ -126,8 +126,32 @@ export function resolveVariant(id: string, results: ResultLike[]): string {
   return cur;
 }
 
-export function buildPlan(kind: RoutineKind, results: ResultLike[], goal: 'balanced' | 'pitch' | 'range'): PlanItem[] {
+/**
+ * The melody that closes today's set: it rotates daily, never needs more room than the singer's
+ * comfortable range, and gets harder with the routine. Jingle Bells only turns up in December.
+ */
+export function songOfTheDay(kind: RoutineKind, range: { low: number; high: number }, day = new Date()): string | undefined {
+  if (kind === 'quick' || kind === 'light') return undefined;
+  const maxDifficulty = kind === 'beginner' ? 1 : kind === 'intermediate' ? 2 : 3;
+  const pool = EXERCISES.filter((e) => {
+    if (e.category !== 'songs' || e.difficulty > maxDifficulty) return false;
+    if (e.id === 'song-jingle-bells' && day.getMonth() !== 11) return false;
+    const offsets = e.pattern.map((s) => s.o);
+    return Math.max(...offsets) - Math.min(...offsets) <= range.high - range.low;
+  });
+  if (!pool.length) return undefined;
+  const dayNumber = Math.floor((day.getTime() - day.getTimezoneOffset() * 60000) / 864e5);
+  return pool[dayNumber % pool.length].id;
+}
+
+export function buildPlan(kind: RoutineKind, results: ResultLike[], goal: 'balanced' | 'pitch' | 'range', opts: { range?: { low: number; high: number }; day?: Date } = {}): PlanItem[] {
   const items = ROUTINES[kind].slots.map((s) => ({ ...s, id: resolveVariant(s.id, results) }));
+  const song = opts.range && songOfTheDay(kind, opts.range, opts.day);
+  if (song) {
+    // The tune comes after the work and before the cool-down.
+    const cool = items.findIndex((i) => BY_ID.get(i.id)?.category === 'cooldown');
+    items.splice(cool < 0 ? items.length : cool, 0, { id: song, reps: 1 });
+  }
   if (kind === 'intermediate' && goal === 'range') {
     // Range goal: add the gentle edge touches before the cool-down.
     const cool = items.findIndex((i) => BY_ID.get(i.id)?.category === 'cooldown');
@@ -155,7 +179,7 @@ export function forYou(results: ResultLike[], level: 1 | 2 | 3, exclude: string[
     for (let e = BY_ID.get(id); e?.next && !related.has(e.next); e = BY_ID.get(e.next)) related.add(e.next);
   }
   for (const e of EXERCISES) if (e.next && related.has(e.next)) related.add(e.id);
-  return EXERCISES.filter((e) => e.difficulty <= level + 1 && !related.has(e.id) && e.category !== 'cooldown' && e.category !== 'warmup')
+  return EXERCISES.filter((e) => e.difficulty <= level + 1 && !related.has(e.id) && e.category !== 'cooldown' && e.category !== 'warmup' && e.category !== 'songs')
     .map((e) => {
       const a = avg(e.id);
       // Lower = more worth doing.

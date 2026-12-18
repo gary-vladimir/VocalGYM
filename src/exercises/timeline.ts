@@ -145,8 +145,18 @@ function chordFor(root: number): number[] {
 }
 
 function randomReps(ex: Exercise, range: Range, rand: () => number): { root: number; steps: Step[] }[] {
-  const { count, maxJump, beats, intervals } = ex.random!;
+  const { count, maxJump, beats, intervals, notes } = ex.random!;
   const out: { root: number; steps: Step[] }[] = [];
+  if (notes?.length) {
+    // Each chosen note comes round in turn, in a shuffled order, never the same one twice running.
+    let last = NaN;
+    for (let i = 0; i < count; i++) {
+      const pool = notes.length > 1 ? notes.filter((n) => n !== last) : notes;
+      last = pool[Math.floor(rand() * pool.length) % pool.length];
+      out.push({ root: last, steps: [{ o: 0, b: beats }] });
+    }
+    return out;
+  }
   // Random targets stay in the easy middle: [L+2, H-2].
   const lo = range.low + 2;
   const hi = Math.max(lo, range.high - 2);
@@ -175,4 +185,39 @@ export function targetMidiAt(target: Target, t: number): number {
   if (target.fromMidi === undefined) return target.midi;
   const k = Math.min(1, Math.max(0, (t - target.t0) / (target.t1 - target.t0)));
   return target.fromMidi + (target.midi - target.fromMidi) * k;
+}
+
+/** Index of the target sounding at exercise time t, or −1 (targets are sorted by time). */
+export function targetAt(targets: Target[], t: number, hint = 0): number {
+  for (let i = Math.max(0, hint - 1); i < targets.length; i++) {
+    if (targets[i].t0 > t) return -1;
+    if (t < targets[i].t1) return i;
+  }
+  return -1;
+}
+
+/**
+ * The pitch a steady, slightly human singer would produce at time t (NaN while breathing):
+ * a quick settle onto each note, legato between joined notes and light vibrato on long ones.
+ * Drives the "watch a demo" singer.
+ */
+export function demoPitch(targets: Target[], t: number, hint = 0): number {
+  const i = targetAt(targets, t, hint);
+  if (i < 0) return NaN;
+  const tg = targets[i];
+  const prev = targets[i - 1];
+  const next = targets[i + 1];
+  const legatoIn = !!prev && prev.rep === tg.rep && Math.abs(prev.t1 - tg.t0) < 1e-6;
+  const legatoOut = !!next && next.rep === tg.rep && Math.abs(next.t0 - tg.t1) < 1e-6;
+  const local = t - tg.t0;
+  if (!legatoIn && local < 0.07) return NaN;
+  if (!legatoOut && tg.t1 - t < 0.05) return NaN;
+  const want = targetMidiAt(tg, t);
+  let m = want;
+  if (tg.fromMidi === undefined) {
+    const from = legatoIn ? prev.midi : want - 0.45;
+    m = want + (from - want) * Math.exp(-(local - (legatoIn ? 0 : 0.07)) / (legatoIn ? 0.035 : 0.05));
+    if (tg.t1 - tg.t0 >= 1.2 && local > 0.5) m += 0.14 * Math.min(1, (local - 0.5) / 0.5) * Math.sin(2 * Math.PI * 5.3 * local);
+  }
+  return m + 0.04 * Math.sin(t * 2.1);
 }

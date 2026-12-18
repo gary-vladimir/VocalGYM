@@ -135,7 +135,7 @@ function tipFor(a: Assessment, tol: Tolerance): string {
   if (a.meanCents > tol.good / 2 && sharp > n.length / 3) return 'You tend to push a little sharp. Relax the throat and let the notes settle rather than reaching.';
   if (a.transitions < 0.5) return 'Notes take a moment to land; you may be scooping. Hear the next pitch in your head just before you move to it.';
   if (a.stability < 0.5) return 'Held notes wobble a bit. Keep a steady, gentle airflow from the belly and avoid squeezing.';
-  if (a.score >= 85) return 'Excellent and steady. Three more like this and the harder variation unlocks.';
+  if (a.score >= 85) return 'Excellent: steady, and right in the middle of the notes.';
   if (a.score >= 70) return 'Solid work. A few notes drifted; another round will lock them in.';
   return 'Good effort. Take it slow, listen to the cue, and aim for the centre of each note.';
 }
