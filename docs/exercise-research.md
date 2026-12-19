@@ -2,6 +2,8 @@
 
 Research basis for Vocal Gym's exercise data, range test, daily routines and scoring. Each exercise in section 3 is written so it can be turned directly into data.
 
+> **Status: the app is finished, and this is the document it was built from.** The shipped library (`src/exercises/library.ts`) has 35 exercises and 7 public-domain melodies. It follows section 3 but is not a one-to-one copy: some patterns gained easier or harder variations, and the melodies and the “Your dimmest notes” drill were added during the build. The routines (section 4) and the scoring (section 5) are implemented in `src/exercises/plan.ts` and `src/exercises/score.ts`. Where this document and the code differ, the code is the final word. For the product itself, see the [README](../README.md).
+
 Research date: 2026-10-16. Sources are cited inline. The full list is in section 7.
 Notes marked **[design]** are our own engineering recommendations, built on the sources but not stated by them. Notes marked **[unverified]** are details that commonly appear in teaching but that we could not confirm in a primary source.
 
